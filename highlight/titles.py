@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Intro and end card for the highlight video (1920x1080, drawn frame by frame):
-a dark green / black background with drifting light streaks, the player cut-out with a
-green rim light, and his name and details revealed on the beat.
+Intro card for the highlight video (1920x1080, drawn frame by frame): a dark green / black
+background with slowly drifting light streaks, the player cut-out with a green rim light, and his
+name and details revealed one after another (smooth wipes, no pulsing), easing into the first
+clip with a slow push-in.
 
 Player details come from a JSON file kept outside the repository:
   {"first": "...", "last": "...", "positions": ["ST", "CF"], "height_cm": 180,
@@ -41,11 +42,6 @@ def ease_out(x):
 def smooth(x):
     x = clamp01(x)
     return x * x * (3 - 2 * x)
-
-
-def ease_out_back(x, s=1.8):
-    x = clamp01(x) - 1
-    return 1 + (s + 1) * x ** 3 + s * x ** 2
 
 
 def feet_inches(cm):
@@ -147,6 +143,8 @@ def blit(canvas, layer, x, y, opacity=1.0, wipe=None, soft=24.0):
 
 # ----------------------------------------------------------------- the cards
 class Titles:
+    RIM = 0.2
+
     def __init__(self, player, bar_seconds, fps=60, seed=7):
         self.p = player
         self.fps = fps
@@ -197,10 +195,11 @@ class Titles:
         hh = rgb.shape[0]
         fade = 1 - 0.55 * smoothstep_arr(np.linspace(0, 1, hh, dtype=np.float32), 0.72, 1.0)
         rgb = rgb * fade[:, None, None]
-        er = cv2.erode(a, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
-        rim = cv2.GaussianBlur(np.clip(a - er, 0, 1), (0, 0), 2.0) * a
+        # faint green edge light (kept subtle so it does not read as an outline around the hair)
+        er = cv2.erode(a, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+        rim = cv2.GaussianBlur(np.clip(a - er, 0, 1), (0, 0), 1.5) * a
         rim *= (1 - 0.6 * smoothstep_arr(np.linspace(0, 1, hh, dtype=np.float32), 0.55, 0.95))[:, None]
-        rgb = 1 - (1 - rgb) * (1 - rim[..., None] * GREEN[None, None, :] * 0.6)
+        rgb = 1 - (1 - rgb) * (1 - rim[..., None] * GREEN[None, None, :] * self.RIM)
         self.player = np.dstack([rgb * a[..., None], a]).astype(np.float32)
         outer = np.clip(cv2.GaussianBlur(a, (0, 0), 40) * 1.2 - a * 0.6, 0, 1)
         self.player_glow = np.dstack([outer[..., None] * GREEN[None, None, :] * 0.30, outer * 0.0]).astype(np.float32)
@@ -210,10 +209,8 @@ class Titles:
         # text
         P = player
         self.t_label = text_layer("PLAYER HIGHLIGHTS", BEBAS, 44, LABEL, tracking=7)
-        self.t_thanks = text_layer("THANKS FOR WATCHING", BEBAS, 44, LABEL, tracking=7)
         self.t_first = text_layer(P["first"].upper(), ANTON, 138, WHITE, tracking=4)
         self.t_last = text_layer(P["last"].upper(), ANTON, 262, GREEN, tracking=4)
-        self.t_last_white = text_layer(P["last"].upper(), ANTON, 262, WHITE, tracking=4)
         self.t_big = outline_layer(P["last"].upper(), ANTON, 470, GREEN, 3, tracking=10)
         self.l_pos = text_layer("POSITION", BEBAS, 32, LABEL, tracking=5)
         self.l_height = text_layer("HEIGHT", BEBAS, 32, LABEL, tracking=5)
@@ -264,10 +261,7 @@ class Titles:
         blit(c, self.t_first, X, 178 + 26 * (1 - k), opacity=smooth((i - f_first) / 8), wipe=k)
         k2 = ease_out((i - f_last) / 18)
         blit(c, self.t_last, X - 4, 316 + 30 * (1 - k2), opacity=smooth((i - f_last) / 8), wipe=k2)
-        # white flash on the letters as they land, then a gleam sweeping across
-        fl = 1 - smooth((i - f_last - 4) / 18)
-        if 0 < fl < 1 and i >= f_last:
-            blit(c, self.t_last_white, X - 4, 316 + 30 * (1 - k2), opacity=fl * 0.9, wipe=k2)
+        # a soft gleam sweeping once across the surname after it lands
         if gleam:
             g = (i - f_last - 22) / 34
             if 0 < g < 1:
@@ -283,11 +277,7 @@ class Titles:
         f_w = f_hw if f_w is None else f_w
         k = ease_out((i - f_pos) / 14)
         blit(c, self.l_pos, X, 594, opacity=smooth((i - f_pos) / 10))
-        ph, pw = self.pill.shape[:2]
-        sc = ease_out_back((i - f_pos) / 16)
-        if sc > 0.02:
-            pl = cv2.resize(self.pill, (max(1, int(pw * sc)), max(1, int(ph * sc))), interpolation=cv2.INTER_LINEAR)
-            blit(c, pl, X, 634 + (ph - pl.shape[0]) / 2, opacity=smooth((i - f_pos) / 6))
+        blit(c, self.pill, X, 634 + 14 * (1 - k), opacity=smooth((i - f_pos) / 8), wipe=k)
         for (lab, val, x, f0) in ((self.l_height, self.v_height, X, f_hw), (self.l_weight, self.v_weight, X + 450, f_w)):
             k = ease_out((i - f0) / 14)
             blit(c, lab, x, 742, opacity=smooth((i - f0) / 8))
@@ -302,60 +292,25 @@ class Titles:
             blit(c, solid(np.ones((max(1, hbar), 5), np.float32), GREEN), X - 30, 594)
 
     # -------------------------------------------------- intro
-    def intro_frames(self, n):
-        return n
-
     def intro(self, i, n):
         bar, beat = self.bar, self.beat
         f_first, f_last = round(bar), round(bar + beat)
         f_pos, f_h, f_w, f_club = round(2 * bar), round(3 * bar), round(3 * bar + 2 * beat), round(4 * bar)
-        f_build = round(5 * bar)
-        build = smooth((i - f_build) / (n - f_build))
-        # beat pulses on each bar, the biggest one on the 808 hit (bar 5)
-        pulse = 0.0
-        for k in range(6):
-            fk = round(k * bar)
-            if i >= fk:
-                pulse = max(pulse, (1.6 if k == 4 else 0.7) * math.exp(-(i - fk) / 14))
-        shift = i * 1.1 + 60 * build ** 2 * (i - f_build) / 10
-        c = self.background(i, glow=0.3 + pulse * 0.5 + build * 0.9, shift=shift)
+        f_push = round(5 * bar)
+        push = smooth((i - f_push) / (n - f_push))        # slow push-in over the last bar, into the cut
+        c = self.background(i, glow=0.4, shift=i * 1.1)
         # giant outline surname behind the player, drifting
         blit(c, self.t_big, 760 - i * 0.22, 352, opacity=0.13 * smooth(i / 40))
         kp = ease_out((i - 8) / 52)
-        self.draw_player(c, dx=150 * (1 - kp), opacity=smooth((i - 8) / 30), scale=1.0 + 0.03 * (i / n) + 0.02 * build)
+        self.draw_player(c, dx=150 * (1 - kp), opacity=smooth((i - 8) / 30), scale=1.0 + 0.03 * (i / n))
         # top label
         k = ease_out((i - 16) / 20)
         blit(c, self.bar_mark, 132, 124, opacity=smooth((i - 14) / 10), wipe=k)
         blit(c, self.t_label, 214, 108, opacity=smooth((i - 18) / 12), wipe=k)
         self.name_block(c, f_first, f_last, i)
         self.info_block(c, i, f_pos, f_h, f_club, f_w)
-        zoom = 1.0 + 0.012 * math.exp(-max(0, i - f_club) / 10) * (i >= f_club) + 0.035 * build ** 2
-        c = c * smooth(i / 22)                           # fade in from black
-        fl = smooth((i - (n - 16)) / 15) ** 2            # white flash into the highlights
-        out = self.finish(c, i, zoom)
-        if fl > 0:
-            out = np.clip(out.astype(np.float32) * (1 - fl) + 255 * fl, 0, 255).astype(np.uint8)
-        return out
-
-    # -------------------------------------------------- end card
-    def outro(self, i, n):
-        c = self.background(i, glow=0.35, shift=i * 0.9)
-        blit(c, self.t_big, 700 - i * 0.15, 352, opacity=0.12)
-        self.draw_player(c, opacity=smooth((i - 4) / 26), scale=1.02)
-        k = ease_out((i - 10) / 20)
-        blit(c, self.bar_mark, 132, 124, opacity=smooth((i - 8) / 10), wipe=k)
-        blit(c, self.t_thanks, 214, 108, opacity=smooth((i - 12) / 12), wipe=k)
-        self.name_block(c, 22, 38, i)
-        X = 132
-        ph, pw = self.pill.shape[:2]
-        sc = ease_out_back((i - 62) / 16)
-        if sc > 0.02:
-            pl = cv2.resize(self.pill, (max(1, int(pw * sc)), max(1, int(ph * sc))), interpolation=cv2.INTER_LINEAR)
-            blit(c, pl, X, 634 + (ph - pl.shape[0]) / 2, opacity=smooth((i - 62) / 6))
-        kk = ease_out((i - 78) / 16)
-        blit(c, self.v_club, X, 742 + 18 * (1 - kk), opacity=smooth((i - 78) / 8), wipe=kk)
-        c = c * smooth(i / 30) * (1 - smooth((i - (n - 48)) / 46))
-        return self.finish(c, i)
+        c = c * smooth(i / 22)                            # fade in from black
+        return self.finish(c, i, zoom=1.0 + 0.03 * push ** 2)
 
 
 def smoothstep_arr(x, a, b):
@@ -368,7 +323,6 @@ if __name__ == "__main__":
     ap.add_argument("player")
     ap.add_argument("--bar", type=float, required=True, help="seconds per bar of the music")
     ap.add_argument("--intro-frames", type=int, default=615)
-    ap.add_argument("--outro-frames", type=int, default=300)
     ap.add_argument("--stills", required=True)
     ap.add_argument("--frames", default="60,140,250,400,450,560,605")
     a = ap.parse_args()
@@ -376,6 +330,4 @@ if __name__ == "__main__":
     T = Titles(json.load(open(a.player)), a.bar)
     for f in [int(v) for v in a.frames.split(",")]:
         cv2.imwrite(os.path.join(a.stills, f"intro_{f:04d}.png"), cv2.cvtColor(T.intro(f, a.intro_frames), cv2.COLOR_RGB2BGR))
-    for f in (120, 200):
-        cv2.imwrite(os.path.join(a.stills, f"outro_{f:04d}.png"), cv2.cvtColor(T.outro(f, a.outro_frames), cv2.COLOR_RGB2BGR))
     print("stills in", a.stills)

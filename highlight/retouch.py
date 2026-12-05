@@ -15,20 +15,11 @@ import numpy as np
 from scipy import ndimage
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("src")
-    ap.add_argument("dst")
-    ap.add_argument("--poly", nargs="+", required=True, help="region polygon points x,y (full-res px)")
-    ap.add_argument("--strength", type=float, default=0.6)
-    ap.add_argument("--lf-sigma", type=float, default=4.0)
-    ap.add_argument("--threshold", type=float, default=0.8)
-    ap.add_argument("--debug")
-    a = ap.parse_args()
-
-    img = cv2.imread(a.src, cv2.IMREAD_COLOR)
+def retouch(img, pts, strength=0.6, lf_sigma=4.0, threshold=0.8):
+    """Reduce redness spots inside polygon `pts` of a BGR uint8 image.
+    Returns (new image, weight map, feathered region, (x0, y0, x1, y1) of the changed box)."""
     H, W = img.shape[:2]
-    pts = np.array([[int(v) for v in p.split(",")] for p in a.poly], np.int32)
+    pts = np.asarray(pts, np.int32)
     x0, y0, bw, bh = cv2.boundingRect(pts)
     m = 80
     x0, y0 = max(0, x0 - m), max(0, y0 - m)
@@ -40,7 +31,7 @@ def main():
     region = cv2.GaussianBlur(region, (0, 0), 18)                # feathered edge
 
     lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB)                 # L 0..100, a/b ~ -127..127
-    lf = cv2.GaussianBlur(lab, (0, 0), a.lf_sigma)              # low-frequency layer (color/tone)
+    lf = cv2.GaussianBlur(lab, (0, 0), lf_sigma)                # low-frequency layer (color/tone)
     hf = lab - lf                                               # texture layer, kept untouched
 
     # "typical skin" baseline: a low percentile of redness / a mid percentile of brightness
@@ -56,10 +47,10 @@ def main():
 
     red = lf[..., 1] - base_a                                   # extra redness (a*)
     dark = base_L - lf[..., 0]                                  # darker than typical skin nearby
-    t = np.clip((red - a.threshold) / 2.5, 0, 1)
+    t = np.clip((red - threshold) / 2.5, 0, 1)
     spot = t * t * (3 - 2 * t)                                  # smoothstep
     spot = cv2.GaussianBlur(spot, (0, 0), 3)
-    w = np.clip(spot * a.strength, 0, 1) * region
+    w = np.clip(spot * strength, 0, 1) * region
 
     new_lf = lf.copy()
     new_lf[..., 1] = lf[..., 1] - w * np.maximum(red, 0)                       # less red
@@ -70,6 +61,23 @@ def main():
 
     res = img.copy()
     res[y0:y1, x0:x1] = out
+    return res, w, region, (x0, y0, x1, y1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("src")
+    ap.add_argument("dst")
+    ap.add_argument("--poly", nargs="+", required=True, help="region polygon points x,y (full-res px)")
+    ap.add_argument("--strength", type=float, default=0.6)
+    ap.add_argument("--lf-sigma", type=float, default=4.0)
+    ap.add_argument("--threshold", type=float, default=0.8)
+    ap.add_argument("--debug")
+    a = ap.parse_args()
+
+    img = cv2.imread(a.src, cv2.IMREAD_COLOR)
+    pts = [[int(v) for v in p.split(",")] for p in a.poly]
+    res, w, region, (x0, y0, x1, y1) = retouch(img, pts, a.strength, a.lf_sigma, a.threshold)
     cv2.imwrite(a.dst, res, [cv2.IMWRITE_JPEG_QUALITY, 97])
     if a.debug:
         os.makedirs(a.debug, exist_ok=True)

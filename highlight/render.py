@@ -4,13 +4,14 @@ Build the highlight video in one pass:
   intro card (titles.py)
   -> raw footage with the paused / circled frames cut out, the first clip at normal speed and
      everything after it slowed down (default 0.9x), upscaled to 1920x1080 @ 60 fps, with a neon
-     arrow over the player at the start of each clip (arrow.py, positions from track.py)
-  -> end card,
+     arrow over the player at the start of each clip (arrow.py, positions from track.py),
+     ending on the footage's own fade to black, plus a short hold of black for the music to ring out,
   with the beat (beat.py) as the soundtrack, normalized to -14 LUFS.
 
 usage: render.py --src raw.mp4 --player player.json --tracks tracks.json --beat beat.wav
                  --beat-info beat.json --out final.mp4
-                 [--intro-frames 615] [--outro-frames 300] [--slow 0.9] [--crf 18] [--preview a:b]
+                 [--intro-frames 615] [--tail-frames 60] [--arrow-seconds 1.3] [--slow 0.9]
+                 [--crf 18] [--preview a:b]
 """
 import argparse
 import json
@@ -77,15 +78,16 @@ def loudnorm_measure(wav, I, TP, LRA):
     return json.loads(re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", err, re.S).group(0))
 
 
-def arrow_schedule(tl, tracks):
-    """output frame -> (x, y, width, t, dur) for every frame that shows an arrow"""
+def arrow_schedule(tl, tracks, max_seconds):
+    """output frame -> (x, y, width, t, dur) for every frame that shows an arrow
+    (from the first tracked frame, for at most `max_seconds`)"""
     pos = {}
     for clip, d in tracks.items():
         src_to_i = {f: i for i, f in enumerate(d["frames"])}
         kidx = {f: k for k, f in enumerate(tl.kept)}
         ks = [kidx[f] for f in d["frames"] if f in kidx]
         j0 = tl.first_out(min(ks))
-        j1 = tl.first_out(max(ks) + 1) - 1
+        j1 = min(tl.first_out(max(ks) + 1) - 1, j0 + round(max_seconds * FPS) - 1)
         dur = (j1 - j0 + 1) / FPS
         for j in range(j0, j1 + 1):
             f = tl.kept[tl.kept_index(j)]
@@ -107,7 +109,8 @@ def main():
     ap.add_argument("--beat-info", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--intro-frames", type=int, default=615)
-    ap.add_argument("--outro-frames", type=int, default=300)
+    ap.add_argument("--tail-frames", type=int, default=60, help="black frames after the footage's fade-out")
+    ap.add_argument("--arrow-seconds", type=float, default=1.3)
     ap.add_argument("--slow", type=float, default=0.9)
     ap.add_argument("--crf", default="18")
     ap.add_argument("--preset", default="medium")
@@ -116,15 +119,17 @@ def main():
 
     info = json.load(open(a.beat_info))
     tl = Timeline(a.slow)
-    NI, NH, NO = a.intro_frames, tl.n, a.outro_frames
-    total = NI + NH + NO
-    arrows = arrow_schedule(tl, json.load(open(a.tracks)))
+    NI, NH, NT = a.intro_frames, tl.n, a.tail_frames
+    total = NI + NH + NT
+    arrows = arrow_schedule(tl, json.load(open(a.tracks)), a.arrow_seconds)
     titles = Titles(json.load(open(a.player)), info["bar_seconds"], FPS)
     lead_in = NI / FPS - info["drop_time"]               # delay so the drop lands on the first highlight frame
-    print(f"intro {NI} + highlights {NH} + end card {NO} = {total} frames ({total / FPS:.3f}s); "
-          f"music {info['total_seconds']:.3f}s, lead-in {lead_in * 1000:.1f} ms, "
+    print(f"intro {NI} + highlights {NH} + black {NT} = {total} frames ({total / FPS:.3f}s); "
+          f"music {info['total_seconds'] + lead_in:.3f}s incl. lead-in {lead_in * 1000:.1f} ms, "
           f"final hit at {(info['end_hit_time'] + lead_in):.3f}s; {len(arrows)} arrow frames", flush=True)
     assert abs(lead_in) < 0.05, "intro length does not match the music"
+    if abs(info["total_seconds"] + lead_in - total / FPS) > 0.1:
+        print("warning: music and video lengths differ (the music is padded / trimmed to the video)")
 
     lo, hi = (0, total) if not a.preview else map(int, a.preview.split(":"))
 
@@ -155,6 +160,7 @@ def main():
     enc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE)
 
     fsize = W * H * 3
+    black = np.zeros((H, W, 3), np.uint8)
     cur_k, cur = -1, None
     t0 = time.time()
     for j in range(lo, hi):
@@ -170,16 +176,12 @@ def main():
                 cur_k += 1
                 cur = buf
             frame = np.frombuffer(cur, np.uint8).reshape(H, W, 3)
-            flash = (1 - h / 15) ** 2 if h < 15 else 0.0     # white flash out of the intro
-            if h in arrows or flash > 0:
+            if h in arrows:
                 frame = frame.copy()
-                if h in arrows:
-                    x, y, aw, t, d = arrows[h]
-                    arrow.composite(frame, x, y, aw, t, d)
-                if flash > 0:
-                    frame = np.clip(frame.astype(np.float32) * (1 - flash) + 255 * flash, 0, 255).astype(np.uint8)
+                x, y, aw, t, d = arrows[h]
+                arrow.composite(frame, x, y, aw, t, d)
         else:
-            frame = titles.outro(j - NI - NH, NO)
+            frame = black
         enc.stdin.write(np.ascontiguousarray(frame).tobytes())
         if (j - lo) % 600 == 0:
             el = time.time() - t0

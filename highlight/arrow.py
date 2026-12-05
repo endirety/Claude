@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Video-game style "this is him" marker: a neon green downward triangle with soft rounded
-corners, a dark rim (so it reads on green grass) and a glow; pops in, bobs, then fades out.
+corners, a dark rim (so it reads on green grass) and a glow; appears quickly, bobs, then fades out.
 
 Used by render.py; the sprite is drawn once per size and composited per frame.
 """
@@ -61,24 +61,21 @@ def sprite(width):
     return glow, body, tip
 
 
-def ease_out_back(x, s=2.2):
-    x = min(max(x, 0.0), 1.0) - 1
-    return 1 + (s + 1) * x ** 3 + s * x ** 2
-
-
 def anim(t, dur):
-    """scale, alpha, y-offset (in arrow heights, up is negative) at time t (s) of a `dur`-long showing."""
-    pop, out = 0.22, 0.22
-    if t < pop:
-        sc = ease_out_back(t / pop)
-        al = min(1.0, t / (pop * 0.6))
+    """scale, alpha, y-offset (in arrow heights, up is negative) at time t (s) of a `dur`-long showing:
+    a quick plain appear (no overshoot), a gentle bob, then a short shrink-and-fade out."""
+    pin, out = 0.10, 0.22
+    if t < pin:
+        u = t / pin
+        sc = 0.85 + 0.15 * (1 - (1 - u) ** 3)
+        al = u
     elif t > dur - out:
         u = (t - (dur - out)) / out
         sc = 1 - 0.25 * u
         al = 1 - u
     else:
         sc, al = 1.0, 1.0
-    bob = -0.16 * (0.5 - 0.5 * math.cos(2 * math.pi * max(0.0, t - pop) / 0.62))
+    bob = -0.16 * (0.5 - 0.5 * math.cos(2 * math.pi * max(0.0, t - pin) / 0.62))
     return max(sc, 0.0), max(min(al, 1.0), 0.0), bob
 
 
