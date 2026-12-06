@@ -132,9 +132,13 @@ def main():
         print("warning: music and video lengths differ (the music is padded / trimmed to the video)")
 
     lo, hi = (0, total) if not a.preview else map(int, a.preview.split(":"))
+    # a part that starts inside the highlights decodes from its first kept frame on: the frames
+    # before it are dropped ahead of the (slow) upscale, so parts can be rendered in parallel
+    k_first = tl.kept_index(min(max(lo - NI, 0), NH - 1))
 
-    # decoder: kept frames, upscaled, as RGB
-    keep = "not(" + "+".join(f"between(n\\,{s}\\,{e})" for s, e in CUTS) + ")"
+    # decoder: kept frames from k_first on, upscaled, as RGB
+    keep = (f"gte(n\\,{tl.kept[k_first]})*not(" +
+            "+".join(f"between(n\\,{s}\\,{e})" for s, e in CUTS) + ")")
     vf = (f"select='{keep}',setpts=N/({FPS}*TB),eq=contrast=1.03:saturation=1.07,"
           f"scale={W}:{H}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:in_range=tv,"
           f"format=rgb24")
@@ -161,7 +165,7 @@ def main():
 
     fsize = W * H * 3
     black = np.zeros((H, W, 3), np.uint8)
-    cur_k, cur = -1, None
+    cur_k, cur = k_first - 1, None
     t0 = time.time()
     for j in range(lo, hi):
         if j < NI:
