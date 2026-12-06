@@ -7,9 +7,13 @@ clip with a slow push-in.
 
 Player details come from a JSON file kept outside the repository:
   {"first": "...", "last": "...", "positions": ["ST", "CF"], "height_cm": 180,
-   "weight_kg": 70, "club": "...", "cutout": "/path/to/cutout.png"}
+   "weight_kg": 70, "club": "...", "cutout": "/path/to/cutout.png",
+   "logo": "/path/to/club_logo.png"}            (logo optional: RGBA, shown top right)
 
-usage (stills to check the look):  titles.py player.json --bar 1.707 --stills out_dir
+The reveals are timed on the music's beats: `bar_seconds` is 4 beats, `first_beat` the time of the
+music's first beat in the video, and the slow push-in into the cut starts at beat `push_beat`.
+
+usage (stills to check the look):  titles.py player.json --bar 1.707 [--first-beat 0.24] --stills out_dir
 """
 import argparse
 import json
@@ -145,11 +149,15 @@ def blit(canvas, layer, x, y, opacity=1.0, wipe=None, soft=24.0):
 class Titles:
     RIM = 0.2
 
-    def __init__(self, player, bar_seconds, fps=60, seed=7):
+    LOGO_H, LOGO_TOP, LOGO_RIGHT = 214, 56, 72      # club logo: height, top margin, right margin (px)
+
+    def __init__(self, player, bar_seconds, fps=60, seed=7, first_beat=0.0, push_beat=20):
         self.p = player
         self.fps = fps
-        self.bar = bar_seconds * fps                  # frames per bar
+        self.bar = bar_seconds * fps                  # frames per bar (4 beats)
         self.beat = self.bar / 4
+        self.first_beat = first_beat * fps            # frame of the music's first beat
+        self.push_beat = push_beat
         rng = np.random.default_rng(seed)
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 
@@ -224,6 +232,29 @@ class Titles:
         self.bar_mark = solid(np.ones((6, 64), np.float32), GREEN)
         self.accent = solid(np.ones((150, 6), np.float32), GREEN)
 
+        # club logo (optional) with a soft shadow so it separates from the background
+        self.logo = None
+        if player.get("logo"):
+            img = cv2.imread(player["logo"], cv2.IMREAD_UNCHANGED)
+            if img.ndim == 2:
+                img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGRA)
+            elif img.shape[2] == 3:
+                img = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
+            rgba = cv2.cvtColor(img, cv2.COLOR_BGRA2RGBA).astype(np.float32) / 255
+            a = rgba[..., 3]
+            ys, xs = np.where(a.max(1) > 0.02)[0], np.where(a.max(0) > 0.02)[0]
+            rgba = rgba[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1]
+            s = self.LOGO_H / rgba.shape[0]
+            # resize premultiplied so edges do not pick up the transparent pixels' colour
+            pm = np.dstack([rgba[..., :3] * rgba[..., 3:4], rgba[..., 3:4]])
+            pm = cv2.resize(pm, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+            self.logo = np.clip(pm, 0, 1).astype(np.float32)
+            pad = 40
+            sh = np.pad(self.logo[..., 3], pad)
+            sh = cv2.GaussianBlur(sh, (0, 0), 9) * 0.55
+            self.logo_shadow = (np.dstack([np.zeros(sh.shape + (3,), np.float32), sh]), pad)
+            self.logo_xy = (W - self.LOGO_RIGHT - self.logo.shape[1], self.LOGO_TOP)
+
     # -------------------------------------------------- shared pieces
     def background(self, i, speed=1.0, glow=0.0, shift=0.0):
         c = self.base + self.glow * glow
@@ -291,13 +322,24 @@ class Titles:
             hbar = int(370 * grow)
             blit(c, solid(np.ones((max(1, hbar), 5), np.float32), GREEN), X - 30, 594)
 
+    def draw_logo(self, c, i, f0):
+        if self.logo is None:
+            return
+        op = smooth((i - f0) / 16)
+        dy = 14 * (1 - ease_out((i - f0) / 26))
+        x, y = self.logo_xy
+        sh, pad = self.logo_shadow
+        blit(c, sh, x - pad, y - pad + 6 + dy, opacity=op)
+        blit(c, self.logo, x, y + dy, opacity=op)
+
     # -------------------------------------------------- intro
     def intro(self, i, n):
-        bar, beat = self.bar, self.beat
-        f_first, f_last = round(bar), round(bar + beat)
-        f_pos, f_h, f_w, f_club = round(2 * bar), round(3 * bar), round(3 * bar + 2 * beat), round(4 * bar)
-        f_push = round(5 * bar)
-        push = smooth((i - f_push) / (n - f_push))        # slow push-in over the last bar, into the cut
+        def at(beats):                                    # frame of the music's beat number `beats`
+            return round(self.first_beat + beats * self.beat)
+        f_first, f_last = at(4), at(5)
+        f_pos, f_h, f_w, f_club = at(8), at(12), at(14), at(16)
+        f_push = at(self.push_beat)
+        push = smooth((i - f_push) / (n - f_push))        # slow push-in into the cut
         c = self.background(i, glow=0.4, shift=i * 1.1)
         # giant outline surname behind the player, drifting
         blit(c, self.t_big, 760 - i * 0.22, 352, opacity=0.13 * smooth(i / 40))
@@ -307,6 +349,7 @@ class Titles:
         k = ease_out((i - 16) / 20)
         blit(c, self.bar_mark, 132, 124, opacity=smooth((i - 14) / 10), wipe=k)
         blit(c, self.t_label, 214, 108, opacity=smooth((i - 18) / 12), wipe=k)
+        self.draw_logo(c, i, 18)
         self.name_block(c, f_first, f_last, i)
         self.info_block(c, i, f_pos, f_h, f_club, f_w)
         c = c * smooth(i / 22)                            # fade in from black
@@ -321,13 +364,15 @@ def smoothstep_arr(x, a, b):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("player")
-    ap.add_argument("--bar", type=float, required=True, help="seconds per bar of the music")
+    ap.add_argument("--bar", type=float, required=True, help="seconds per bar (4 beats) of the music")
+    ap.add_argument("--first-beat", type=float, default=0.0, help="time (s) of the music's first beat")
+    ap.add_argument("--push-beat", type=int, default=20, help="beat where the push-in into the cut starts")
     ap.add_argument("--intro-frames", type=int, default=615)
     ap.add_argument("--stills", required=True)
     ap.add_argument("--frames", default="60,140,250,400,450,560,605")
     a = ap.parse_args()
     os.makedirs(a.stills, exist_ok=True)
-    T = Titles(json.load(open(a.player)), a.bar)
+    T = Titles(json.load(open(a.player)), a.bar, first_beat=a.first_beat, push_beat=a.push_beat)
     for f in [int(v) for v in a.frames.split(",")]:
         cv2.imwrite(os.path.join(a.stills, f"intro_{f:04d}.png"), cv2.cvtColor(T.intro(f, a.intro_frames), cv2.COLOR_RGB2BGR))
     print("stills in", a.stills)

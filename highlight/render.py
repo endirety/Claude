@@ -122,7 +122,8 @@ def main():
     NI, NH, NT = a.intro_frames, tl.n, a.tail_frames
     total = NI + NH + NT
     arrows = arrow_schedule(tl, json.load(open(a.tracks)), a.arrow_seconds)
-    titles = Titles(json.load(open(a.player)), info["bar_seconds"], FPS)
+    titles = Titles(json.load(open(a.player)), info["bar_seconds"], FPS,
+                    first_beat=info.get("first_beat", 0.0), push_beat=info.get("push_beat", 20))
     lead_in = NI / FPS - info["drop_time"]               # delay so the drop lands on the first highlight frame
     print(f"intro {NI} + highlights {NH} + black {NT} = {total} frames ({total / FPS:.3f}s); "
           f"music {info['total_seconds'] + lead_in:.3f}s incl. lead-in {lead_in * 1000:.1f} ms, "

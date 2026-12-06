@@ -8,9 +8,12 @@ pictures; the music is ducked a few dB under it, following its loudness.
   --keep a-b   source frame range (inclusive, 60 fps) whose audio is kept; repeatable.
                Ranges must not include a removed (cut) frame or straddle the end of clip 1.
 
+  --drop-fade  game audio that starts with the first clip (on the music's drop) fades in over
+               this many seconds, so the drop hits clean before the crowd comes up.
+
 usage: soundtrack.py --src raw.mp4 --music music.wav --out mix.wav --keep 0-602 --keep 1440-5320
                      [--intro-frames 615] [--slow 0.9] [--duck-db 6] [--game-db -20]
-                     [--music-db -16] [--seconds 187.983]
+                     [--music-db -16] [--seconds 187.983] [--drop-fade 1.2]
 """
 import argparse
 import subprocess
@@ -53,7 +56,8 @@ def loud_db(x):
 
 def fade(x, n_in, n_out):
     if n_in:
-        x[:n_in] *= np.linspace(0, 1, n_in, dtype=np.float32)[:, None]
+        u = np.linspace(0, 1, n_in, dtype=np.float32)
+        x[:n_in] *= (u * u * (3 - 2 * u))[:, None]
     if n_out:
         x[-n_out:] *= np.linspace(1, 0, n_out, dtype=np.float32)[:, None]
     return x
@@ -71,6 +75,7 @@ def main():
     ap.add_argument("--game-db", type=float, default=-20.0, help="level of the loud parts of the game audio (dBFS RMS)")
     ap.add_argument("--music-db", type=float, default=-16.0, help="music level (dBFS RMS)")
     ap.add_argument("--seconds", type=float, help="output length (default: the music's)")
+    ap.add_argument("--drop-fade", type=float, default=1.2, help="fade-in (s) of game audio that starts on the drop")
     a = ap.parse_args()
 
     music = decode(a.music)
@@ -92,7 +97,8 @@ def main():
         seg = np.pad(seg, ((0, max(0, want - len(seg))), (0, 0)))[:want]
         # level: the loud moments (90th percentile of 400 ms loudness) at --game-db
         seg *= 10 ** ((a.game_db - loud_db(seg)) / 20)
-        seg = fade(seg, int(0.03 * SR), int(0.12 * SR))
+        on_drop = tl.first_out(kidx[f0]) == 0
+        seg = fade(seg, int((a.drop_fade if on_drop else 0.03) * SR), int(0.12 * SR))
         i0 = round(t0 * SR)
         game[i0:i0 + len(seg)] += seg[: max(0, n - i0)]
         print(f"game audio {spec}: speed {speed}, at {t0:.3f}s for {want / SR:.3f}s")
