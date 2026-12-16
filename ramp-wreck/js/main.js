@@ -959,8 +959,9 @@ function adapt(dt) {
   if (avg > 0.024 && pr > 1) { pr = Math.max(1, pr - 0.25); renderer.setPixelRatio(pr); resize(); }
   else if (avg < 0.0135 && pr < prMax) { pr = Math.min(prMax, pr + 0.125); renderer.setPixelRatio(pr); resize(); }
 }
+let testK = 1; // test hook: slows the whole game down, to frame a moment for a screenshot
 function frame(now) {
-  const dt = Math.min(1 / 20, Math.max(0, (now - (last || now)) / 1000));
+  const dt = Math.min(1 / 20, Math.max(0, (now - (last || now)) / 1000)) * testK;
   last = now; time += dt;
   if (slowT > 0) { slowT -= dt; timeScale = slowT > 0.45 ? 0.28 : 0.28 + 0.72 * (1 - slowT / 0.45); if (slowT <= 0) timeScale = 1; }
   SND.setSlowmo(clamp((1 - timeScale) / 0.72, 0, 1));
@@ -1084,7 +1085,7 @@ window.__rw = {
   get state() { return state; }, get car() { return car; }, get run() { return run; }, get S() { return S; }, get W() { return W; }, get props() { return props; },
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
   get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
-  showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
+  showCar(id, pid) { previewId = id; showGarageCar(id, pid); }, slowmo(k) { testK = Math.max(0.0005, k); },
   arm(list) { S.armed = list.slice(); writeSave(S); ui.render(S); if (state === 'garage') showGarageCar(previewId || S.car); }, boost: id => H.boost(id),
   arena: id => H.arena(id), get decor() { return decor; },
   cheer: k => W.stands.cheer(k), setTime: t => { W.setTime(t); target.setTime(t); }, get target() { return target; }, get photo() { return photo; }, share: () => H.share(), get shareInfo() { return shareInfo; },
