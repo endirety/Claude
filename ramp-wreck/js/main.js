@@ -966,7 +966,7 @@ function frame(now) {
   engineSound(dt);
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
   updateCamera(dt);
-  W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera);
+  W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera, state);
   if (state === 'run' && run && run.shotAt !== null && run.simT >= run.shotAt && car && car.rb) { snapPhoto(run.shotKind); run.shotAt = null; }
   renderer.info.reset();
   if (post) post.render(W.scene, camera); else renderer.render(W.scene, camera);

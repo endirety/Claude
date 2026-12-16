@@ -7,6 +7,7 @@ import { createStands, standsFree } from './stands.js';
 import { buildCity } from './city.js';
 import { buildDesertLife, LANES } from './desertlife.js';
 import { buildCanyon, ARCH, DINER } from './canyon.js';
+import { createChopper } from './chopper.js';
 import { buildSnowLife, liftClear, lodgeClear } from './snowlife.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
@@ -283,6 +284,8 @@ export function createWorld(renderer, opt = {}) {
 
   // ---------- grandstands full of spectators along the landing strip ----------
   const stands = createStands(scene);
+  // the TV helicopter that films every run
+  const chopper = createChopper(scene, { soft: TX.soft(), heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0) });
 
   // ---------- the arena: ground, scenery and the surface of the strip (all rebuilt when the arena changes) ----------
   const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
@@ -759,7 +762,7 @@ export function createWorld(renderer, opt = {}) {
   }
 
   const W = {
-    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES, snowfall,
+    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES, snowfall, chopper,
     buildTrack, addStatic, arena: 'desert', groundFriction: 0.85, xmas: { bulb: bulbMat, star: starMat },
     // move to another arena: its ground and scenery, the ramp's dressing, its sky for the time of day
     setArena(id, friction = 0.85) {
@@ -773,8 +776,9 @@ export function createWorld(renderer, opt = {}) {
     get life() { return life; },
     setHdr(on) { W.hdr = on; if (city) { city.setHdr(on); city.setTime(W.timeT || TIMESETS.city.night); } },
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
-    update(dt, focus, cam) {
+    update(dt, focus, cam, mode) {
       stands.update(dt);
+      chopper.update(dt, focus, mode, W.arena);
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
       if (city) city.update(dt);
@@ -808,6 +812,7 @@ export function createWorld(renderer, opt = {}) {
       if (city) city.setTime(T);
       if (life) life.setTime(T);
       if (dressing) dressing.setTime(T);
+      chopper.setTime(T);
       bakeEnv();
       W.time = TIME[name] ? name : 'day'; W.timeT = T;
       if (W.onTime) W.onTime(T);
