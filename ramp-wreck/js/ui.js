@@ -29,6 +29,8 @@ export const ICON = {
   goal_eject: svg('<circle cx="12" cy="4.8" r="3"/><path d="M7 22l2-9-3-2 2-3h8l2 3-3 2 2 9h-3l-1.5-6h-1L10 22z"/>'),
   goal_pins: svg('<path d="M12 1.8c1.6 0 2.4 1.3 2.2 2.9-.2 1.4-1 2.2-1 3.4 0 1.5 3.3 3.6 3.3 7.6 0 3.2-1.6 5.6-2.6 6.6h-3.8c-1-1-2.6-3.4-2.6-6.6 0-4 3.3-6.1 3.3-7.6 0-1.2-.8-2-1-3.4-.2-1.6.6-2.9 2.2-2.9z"/><path d="M9.9 6.4h4.2M10.1 8h3.8" stroke="#d3202c" stroke-width="1.1"/>'),
   goal_strike: svg('<path d="M7 2.5c1.1 0 1.7.9 1.5 2-.1 1-.7 1.5-.7 2.4 0 1 2.3 2.5 2.3 5.3 0 2.2-1.1 3.9-1.8 4.6H5.7c-.7-.7-1.8-2.4-1.8-4.6 0-2.8 2.3-4.3 2.3-5.3 0-.9-.6-1.4-.7-2.4-.2-1.1.4-2 1.5-2z" transform="rotate(-24 7 10)"/><path d="M15.5 4.5c1.1 0 1.7.9 1.5 2-.1 1-.7 1.5-.7 2.4 0 1 2.3 2.5 2.3 5.3 0 2.2-1.1 3.9-1.8 4.6h-2.6c-.7-.7-1.8-2.4-1.8-4.6 0-2.8 2.3-4.3 2.3-5.3 0-.9-.6-1.4-.7-2.4-.2-1.1.4-2 1.5-2z" transform="rotate(30 15.5 12)"/><circle cx="12" cy="20" r="3.2" fill="#0007"/>'),
+  goal_rings: svg('<circle cx="12" cy="12" r="7.6" fill="none" stroke="#fff" stroke-width="3.2"/><path d="M1.8 12h4.4M17.8 12h4.4" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>'),
+  goal_gold: svg('<circle cx="12" cy="12" r="8.4" fill="none" stroke="#fff" stroke-width="2.8"/><path d="M12 6.9l1.5 3.1 3.4.5-2.5 2.4.6 3.4L12 14.7l-3 1.6.6-3.4-2.5-2.4 3.4-.5z"/>'),
   goal_land: svg('<path d="M3 14l2.2-5h13.6L21 14v4H3z"/><circle cx="7.5" cy="18" r="2.6" fill="#0007"/><circle cx="16.5" cy="18" r="2.6" fill="#0007"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
@@ -148,7 +150,7 @@ export function createUI(h) {
     }).join('');
     el.upList.querySelectorAll('.buy').forEach(b => tap(b, () => h.buyUp(b.dataset.up)));
   }
-  const GOAL_COL = { jump: 'goal', flips: 'goal2', smash: 'goal', air: 'goal3', speed: 'goal2', wreck: 'goal2', boom: 'goal', eject: 'goal3', land: 'goal3', pins: 'goal2', strike: 'goal' };
+  const GOAL_COL = { jump: 'goal', flips: 'goal2', smash: 'goal', air: 'goal3', speed: 'goal2', wreck: 'goal2', boom: 'goal', eject: 'goal3', land: 'goal3', pins: 'goal2', strike: 'goal', rings: 'goal3', gold: 'goal' };
   function renderGoals() {
     const list = save.ms.active.map(k => missionInfo(save.ms, k));
     el.goalList.innerHTML = list.map(m => `<div class="gl"><div class="uic ic-${GOAL_COL[m.kind] || 'goal'}">${ICON['goal_' + m.kind] || ''}</div>

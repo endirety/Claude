@@ -11,6 +11,7 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/stands.js`: grandstands along the landing strip with a crowd that cheers big moments.
 - `js/car.js`: procedural 3D cars, paint finishes (gloss, matte, metal flake, chrome, colour shift), suspension, air control, dents, parts that fly off, crash-test dummy.
 - `js/props.js`: things to smash on the landing field (crates, barrels, explosive barrels, tyres, cones, junk cars, giant bowling pins).
+- `js/rings.js`: stunt rings placed along each car's flight path; flying through one gives cash and a speed kick, and the last one is a harder gold ring.
 - `js/fx.js`: particles (dust, smoke, fire, sparks, nitro), tyre marks, confetti, glass and wood shards, cash popups, camera shake.
 - `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.
 - `js/ui.js`: garage screens (upgrades, cars and paint shop, goals), HUD and touch controls, countdown, results.

@@ -85,7 +85,7 @@ export const PROPS = {
 };
 
 // Cash for each part of a run, before multipliers.
-export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250 };
+export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250, ring: 40, gold: 150 };
 
 // Goals: three are active at once; each kind gets harder every time one is done.
 // stat names the number from a run that is compared with the step.
@@ -101,12 +101,14 @@ export const MISSIONS = {
   land: { steps: [1, 1, 1], stat: 'clean', text: () => 'Land a jump on all four wheels' },
   pins: { steps: [3, 6, 9], stat: 'pins', text: v => `Knock down ${v} bowling pins` },
   strike: { steps: [1, 1, 1], stat: 'strikes', text: () => 'Bowl a STRIKE: all 10 pins down' },
+  rings: { steps: [1, 2, 3, 4, 6], stat: 'rings', text: v => (v === 1 ? 'Fly through a ring' : `Fly through ${v} rings in one run`) },
+  gold: { steps: [1, 1], stat: 'gold', text: () => 'Fly through the gold ring', minBest: 150 }, // needs nitro left for the air
 };
 export const missionReward = tier => Math.round((60 + 40 * tier) * 1.42 ** tier / 10) * 10;
 const FIRST_GOALS = ['jump', 'flips', 'smash'];
-// next goal: a kind that isn't active yet and still has steps left
-export function nextMission(ms) {
-  const open = Object.keys(MISSIONS).filter(k => !ms.active.includes(k) && (ms.tier[k] || 0) < MISSIONS[k].steps.length);
+// next goal: a kind that isn't active yet, still has steps left and is within reach (best jump so far)
+export function nextMission(ms, best = 0) {
+  const open = Object.keys(MISSIONS).filter(k => !ms.active.includes(k) && (ms.tier[k] || 0) < MISSIONS[k].steps.length && best >= (MISSIONS[k].minBest || 0));
   if (!open.length) return null;
   open.sort((a, b) => (ms.tier[a] || 0) - (ms.tier[b] || 0));
   const few = open.slice(0, 3);
@@ -135,7 +137,7 @@ export function loadSave(data) {
       const act = Array.isArray(d.ms.active) ? d.ms.active.filter(k => MISSIONS[k] && (f.ms.tier[k] || 0) < MISSIONS[k].steps.length) : [];
       f.ms.active = [...new Set(act)].slice(0, 3);
     }
-    while (f.ms.active.length < 3) { const k = nextMission(f.ms); if (!k) break; f.ms.active.push(k); }
+    while (f.ms.active.length < 3) { const k = nextMission(f.ms, f.best); if (!k) break; f.ms.active.push(k); }
   }
   return f;
 }

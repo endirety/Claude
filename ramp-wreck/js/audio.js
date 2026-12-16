@@ -170,6 +170,13 @@ export const play = {
   record() { if (!ok()) return; const t = ac.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.32, 0.16, 'square')); },
   deny() { if (!ok()) return; tone(ac.currentTime, 220, 180, 0.18, 0.18, 'square'); },
   swoosh() { if (!ok()) return; burst(ac.currentTime, 0.32, 0.28, 'bandpass', 800, 1, null, 2600); },
+  ring(gold, n = 1) { // through a ring: a whoosh and a bright chime that climbs with each ring in a row
+    if (!ok()) return; const t = ac.currentTime, up = 2 ** (Math.min(6, n - 1) * 2 / 12);
+    burst(t, 0.35, 0.3, 'bandpass', 600, 0.9, null, 4200);
+    const notes = gold ? [784, 988, 1175, 1568, 1976] : [659, 831, 988];
+    notes.forEach((f, i) => { tone(t + i * 0.055, f * up, f * up, gold ? 0.5 : 0.3, gold ? 0.13 : 0.12, 'triangle'); tone(t + i * 0.055, f * up * 2, f * up * 2, 0.18, 0.03, 'sine'); });
+    burst(t + 0.05, gold ? 0.6 : 0.35, 0.08, 'highpass', 7500);
+  },
   spray() { // spray can: a quick rattle, then the hiss
     if (!ok()) return; const t = ac.currentTime;
     for (let i = 0; i < 3; i++) { const f = 2300 + R() * 700; tone(t + i * 0.05, f, f * 0.9, 0.03, 0.07, 'square'); }
