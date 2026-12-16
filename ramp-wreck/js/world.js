@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.min.js';
 import * as TX from './textures.js';
 import { rampSpec } from './data.js';
 import { rng, barMatrix, jitter, merge, tint } from './geo.js';
+import { createStands, standsFree } from './stands.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
 export const GR = { GROUND: 1, CAR: 2, PROP: 4, DEBRIS: 8, DUMMY: 16 };
@@ -249,6 +250,9 @@ export function createWorld(renderer, opt = {}) {
     frameMesh.castShadow = true; scene.add(signMesh, frameMesh);
   }
 
+  // ---------- grandstands full of spectators along the landing strip ----------
+  const stands = createStands(scene);
+
   // ---------- scenery: mesas on the horizon, rocks, cacti and shrubs ----------
   {
     const r = rng(21), mesas = [];
@@ -271,7 +275,7 @@ export function createWorld(renderer, opt = {}) {
     }
     scene.add(new THREE.Mesh(merge(mesas), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, envMapIntensity: 0.4 })));
 
-    const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14);
+    const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
     const place = (mesh, n, sMin, sMax, spread, sink, colors) => {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
       for (let i = 0; i < n; i++) {
@@ -445,10 +449,11 @@ export function createWorld(renderer, opt = {}) {
   }
 
   const W = {
-    scene, sun, hemi, sky, pit, turntable, track: null, mobile,
+    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands,
     buildTrack, addStatic,
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
     update(dt, focus, cam) {
+      stands.update(dt);
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);

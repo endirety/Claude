@@ -175,14 +175,18 @@ export const play = {
     burst(t, 0.07, 0.3 + s * 0.3, 'bandpass', 2300 + R() * 500, 2.2);
     tone(t, f, f * 0.8, 0.09, 0.16 + s * 0.12, 'triangle'); tone(t + 0.004, f * 1.72, f * 1.5, 0.05, 0.08, 'triangle');
   },
-  strike() { // fanfare, a swell of crowd noise and a patter of claps
+  strike() { // fanfare and the crowd going wild
     if (!ok()) return; const t = ac.currentTime;
     [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(t + i * 0.07, f, f, 0.3, 0.14, 'square'));
+    play.cheer(1);
+  },
+  cheer(s = 0.6) { // a swell of crowd noise and a patter of claps; s: 0..1
+    if (!ok()) return; const t = ac.currentTime, len = 1.2 + s * 0.65;
     const n = ac.createBufferSource(); n.buffer = noise;
     const b = biquad('bandpass', 1050, 0.55), g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.85);
-    n.connect(b); b.connect(g); g.connect(sfx); n.start(t, 0); n.stop(t + 1.9);
-    for (let i = 0; i < 46; i++) burst(t + 0.08 + R() ** 1.4 * 1.5, 0.03, 0.1 + R() * 0.14, 'bandpass', 1300 + R() * 1700, 1.4);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 + s * 0.2, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    n.connect(b); b.connect(g); g.connect(sfx); n.start(t, 0); n.stop(t + len + 0.05);
+    for (let i = 0, k = Math.round(14 + s * 32); i < k; i++) burst(t + 0.08 + R() ** 1.4 * (len - 0.3), 0.03, 0.06 + R() * 0.1 + s * 0.04, 'bandpass', 1300 + R() * 1700, 1.4);
   },
 };
 

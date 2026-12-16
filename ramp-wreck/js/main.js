@@ -236,7 +236,7 @@ function onPinDown(p, n, m) {
   if (n < m) return;
   run.strikes++;
   const t = p.body.translation();
-  SND.play.strike(); ui.trick('STRIKE!', 'gold'); buzzT = 0; buzz([40, 30, 70]);
+  SND.play.strike(); ui.trick('STRIKE!', 'gold'); buzzT = 0; buzz([40, 30, 70]); W.stands.cheer(1);
   pop(`STRIKE! +$${PAY.strike}`, _v.set(t.x, t.y + 2.5, t.z), 'big', 4.5);
   fx.confetti(_v.set(t.x, t.y + 1.5, t.z), 90);
 }
@@ -245,7 +245,7 @@ function explode(p, pos) {
   props.remove(p, rw);
   run.booms++;
   SND.play.boom(); fx.explosion(pos); fx.shake(0.85); ui.flash(0.4); buzzT = 0; buzz([70, 40, 110]);
-  pop('BOOM!', _v.copy(pos).setY(pos.y + 1.5), 'boom', 3);
+  pop('BOOM!', _v.copy(pos).setY(pos.y + 1.5), 'boom', 3); W.stands.cheer(0.8);
   const R = 8, power = 15;
   const push = (body, mass, k = 1) => {
     const t = body.translation(); _w.set(t.x - pos.x, t.y - pos.y + 0.8, t.z - pos.z);
@@ -287,14 +287,15 @@ function handleEvents() {
       if (PART_LABEL[e.name]) pop(PART_LABEL[e.name], e.pos, 'part', 2);
       else if (e.name.startsWith('wheel')) pop('WHEEL!', e.pos, 'part', 2.5);
     } else if (e.type === 'eject') {
-      SND.play.flip(); ui.trick('EJECTED!', 'gold'); pop(`+$${PAY.eject}`, e.pos, '', 4);
+      SND.play.flip(); ui.trick('EJECTED!', 'gold'); pop(`+$${PAY.eject}`, e.pos, '', 4); W.stands.cheer(0.9);
     } else if (e.type === 'trick') {
-      SND.play.flip(); ui.trick(e.name + '!');
+      SND.play.flip(); ui.trick(e.name + '!'); W.stands.cheer(0.7);
       pop(`+$${e.kind === 'roll' ? PAY.perRoll : PAY.perFlip}`, car.group.position, '', 4);
     } else if (e.type === 'clean') {
-      run.clean = true; SND.play.record(); ui.trick('PERFECT LANDING!', 'gold'); pop(`+$${PAY.clean}`, e.pos, '', 4);
+      run.clean = true; SND.play.record(); ui.trick('PERFECT LANDING!', 'gold'); pop(`+$${PAY.clean}`, e.pos, '', 4); W.stands.cheer(0.9); SND.play.cheer(0.7);
     } else if (e.type === 'land') {
       run.landed = true; run.landZ = Math.max(0, e.z); buzz(40);
+      { const k = clamp(run.landZ / 160, 0.3, 1); W.stands.cheer(k); SND.play.cheer(k * 0.8); }
       pop(`${Math.round(run.landZ)} m`, _v.copy(car.group.position).setY(car.group.position.y + 2), 'big', 5);
       if (run.landZ > S.best && S.best > 0) { ui.trick('NEW RECORD!', 'gold'); SND.play.record(); fx.confetti(_v.copy(car.group.position).setY(car.group.position.y + 1.5), 110); }
       ui.hint('');
@@ -602,6 +603,7 @@ window.__rw = {
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
   get camera() { return camera; }, get fx() { return fx; }, get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id) { previewId = id; showGarageCar(id); },
+  cheer: k => W.stands.cheer(k),
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };
 
