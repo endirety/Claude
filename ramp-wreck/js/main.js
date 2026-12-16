@@ -884,7 +884,7 @@ function resize() {
 function setBloom(on) {
   if (!on && post) { post.dispose(); post = null; console.log('bloom off'); }
   if (on && !post) { try { post = createPost(renderer, { samples: mobile ? 2 : 4 }); } catch (e) { post = null; } if (post) resize(); }
-  fx.setHdr(post ? 2.4 : 1); setFlameHdr(post ? 2.6 : 1); setBoostHdr(post ? 2.6 : 1); if (rings) rings.setHdr(post ? 2.4 : 1); if (target) target.setHdr(post ? 2.4 : 1);
+  fx.setHdr(post ? 2.4 : 1); setFlameHdr(post ? 2.6 : 1); setBoostHdr(post ? 2.6 : 1); if (rings) rings.setHdr(post ? 2.4 : 1); if (target) target.setHdr(post ? 2.4 : 1); if (W) W.setHdr(!!post);
 }
 function adapt(dt) {
   frameAcc += dt; frames++; prT += dt;

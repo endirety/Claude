@@ -470,7 +470,7 @@ export function createWorld(renderer, opt = {}) {
     if (city) { city.dispose(); city = null; }
     arenaGroup = new THREE.Group(); scene.add(arenaGroup);
     if (id === 'snow') snowy(arenaGroup);
-    else if (id === 'city') city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES });
+    else if (id === 'city') { city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES }); city.setHdr(W.hdr); }
     else desert(arenaGroup);
     const sm = strip.material, SURF = { snow: ['pack', TX.snowpack, 0.38, 1], city: ['road', TX.road, 0.45, 1.1] }[id] || ['dirt', TX.dirt, 1, 0.5];
     sm.map = arenaTex(SURF[0], SURF[1]); sm.roughness = SURF[2]; sm.envMapIntensity = SURF[3]; sm.needsUpdate = true;
@@ -704,6 +704,9 @@ export function createWorld(renderer, opt = {}) {
       if (W.track) buildTrack(W.track.level);
       W.setTime(W.time || 'day');
     },
+    // with the glow off, light is added on the screen after tone mapping: the city's lamp pools are redone for that
+    hdr: true,
+    setHdr(on) { W.hdr = on; if (city) { city.setHdr(on); city.setTime(W.timeT || TIMESETS.city.night); } },
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
     update(dt, focus, cam) {
       stands.update(dt);

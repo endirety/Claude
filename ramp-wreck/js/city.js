@@ -420,13 +420,19 @@ export function buildCity(grp, { envScene, arenaTex, poles = [] }) {
   const ringLights = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: ringTex.lights, transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false, fog: false }));
   ringLights.renderOrder = 1; envScene.add(ringShapes, ringLights);
 
-  let t = 0;
+  let t = 0, hdr = true;
   return {
     // the time of day: how many windows burn, how bright the neon is, the lamps, the billboards and the reflections
     setTime(T) {
       uWin.value = T.win; uDark.value = T.dark; neonMat.color.setScalar(T.neon); lineMat.color.setScalar(T.neon * 0.9);
-      glowMat.color.copy(WARM).multiplyScalar(T.lampGlow); poolMat.opacity = T.pool; boardMat.emissiveIntensity = T.board;
+      glowMat.color.copy(WARM).multiplyScalar(T.lampGlow); boardMat.emissiveIntensity = T.board;
+      // without the glow the pools are added after tone mapping, which greys them: a deeper orange, a bit stronger
+      poolMat.opacity = Math.min(1, T.pool * (hdr ? 1 : 2.1));
       ringShapes.material.color.set(T.ring); ringLights.material.color.setScalar(T.ringLit);
+    },
+    setHdr(on) {
+      hdr = on; poolMat.toneMapped = on; poolMat.needsUpdate = true;
+      if (on) poolMat.color.setRGB(1, 1, 1); else poolMat.color.setRGB(0.95, 0.78, 0.5);
     },
     update(dt) { // the masts blink together, like they do
       t += dt; const k = (t % 1.6) < 0.32 ? 1 : 0.06;
