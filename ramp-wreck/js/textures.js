@@ -563,3 +563,131 @@ export function cityRing() {
   const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t; };
   return { shapes: tex(shapes), lights: tex(lights) };
 }
+
+// ---------- Jet Field ----------
+// a 20 m square of airfield concrete: 5 m slabs, each a shade off its neighbours, aggregate, hairline cracks and
+// the dark sealant in the joints (tinted per surface by vertex colour: runway, shoulder, taxiway, apron)
+export const pavement = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#a9a9a4'; g.fillRect(0, 0, w, h);
+  const r = rng(71), S = 128;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const v = r(); g.fillStyle = v < 0.5 ? `rgba(60,60,58,${0.03 + v * 0.1})` : `rgba(255,255,250,${(v - 0.5) * 0.14})`; g.fillRect(i * S, j * S, S, S);
+  }
+  speckle(g, w, h, 520, ['#b4b4ae', '#9a9a95', '#a2a29c', '#bab9b2'], 8, 30, 0.25, 72);
+  for (let i = 0; i < 9; i++) { // hairline cracks, kept inside a slab
+    const sx = Math.floor(r() * 4) * S, sy = Math.floor(r() * 4) * S;
+    let x = sx + 20 + r() * (S - 40), y = sy + 20 + r() * (S - 40), a = r() * 6.28; const pts = [[x, y]];
+    for (let k = 0; k < 9; k++) { a += (r() - 0.5) * 1.2; x = Math.min(sx + S - 6, Math.max(sx + 6, x + Math.cos(a) * 7)); y = Math.min(sy + S - 6, Math.max(sy + 6, y + Math.sin(a) * 7)); pts.push([x, y]); }
+    g.strokeStyle = 'rgba(50,50,48,.35)'; g.lineWidth = 1.2; g.beginPath(); pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke();
+  }
+  speckle(g, w, h, 10, ['#77776f', '#6f6f68'], 10, 26, 0.18, 73); // old stains
+  speckle(g, w, h, 5600, ['#8c8c87', '#c4c4be', '#7e7e7a', '#d0d0c9'], 0.5, 1.6, 0.55, 74);
+  g.fillStyle = 'rgba(44,44,42,.6)'; // sealed joints between the slabs (split across the edges, so the tile wraps cleanly)
+  for (let k = 0; k <= 4; k++) { g.fillRect(k * S - 1.1, 0, 2.2, h); g.fillRect(0, k * S - 1.1, w, 2.2); }
+});
+
+// mown grass (an 8 m square): mixed greens, a scatter of short blades and a few clover flowers
+export const grass = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#5c8a39'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 900, ['#689644', '#537e33', '#71a049', '#4d7a2f', '#7b9d47'], 6, 28, 0.25, 75);
+  const r = rng(76);
+  for (let i = 0; i < 9000; i++) {
+    const x = r() * w, y = r() * h, l = 2 + r() * 5, a = -Math.PI / 2 + (r() - 0.5) * 0.9, dx = Math.cos(a) * l, dy = Math.sin(a) * l;
+    g.strokeStyle = r() < 0.5 ? 'rgba(128,176,74,.5)' : 'rgba(38,68,24,.45)'; g.lineWidth = 1;
+    for (const ox of x < 8 ? [0, w] : x > w - 8 ? [0, -w] : [0]) for (const oy of y < 8 ? [0, h] : y > h - 8 ? [0, -h] : [0]) {
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + dx, y + oy + dy); g.stroke();
+    }
+  }
+  speckle(g, w, h, 160, ['#f1eed2', '#ffffff', '#e4dc8a', '#d9c9e8'], 0.8, 1.7, 0.75, 77);
+});
+
+// runway paint, in one atlas: plain white, rubber laid down by landing wheels (dark streaks, for multiplying in
+// with alpha), the runway numbers and the letters for parallel runways, and an airliner's shadow seen from above
+// (nose towards the bottom). Cells are 256 px: [x, y, w, h]
+export const AIR_PAINT = { white: [0, 0, 256, 256], rubber: [256, 0, 256, 256], n36: [512, 0, 256, 256], n18: [768, 0, 256, 256],
+  L: [1024, 0, 256, 256], R: [1280, 0, 256, 256], plane: [1536, 0, 256, 256] };
+export const airPaint = () => make(2048, 256, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+  const r = rng(78); // rubber: streaks along v, thickest down the wheel tracks, fading out at both ends
+  for (let i = 0; i < 260; i++) {
+    const track = r() < 0.5 ? 0.3 : 0.7, u = track + (r() + r() + r() - 1.5) * 0.16, x = 256 + u * 256, y0 = r() * 120, len = 60 + r() * 160;
+    const grd = g.createLinearGradient(0, y0, 0, Math.min(256, y0 + len)); const a = 0.05 + r() * 0.12;
+    grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(0.3, `rgba(0,0,0,${a})`); grd.addColorStop(0.7, `rgba(0,0,0,${a})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(x, y0, 1 + r() * 4, len);
+  }
+  const fade = g.createLinearGradient(0, 0, 0, 256); // the whole patch fades in and out along the runway
+  fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(0.15, 'rgba(0,0,0,0)'); fade.addColorStop(0.85, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = fade; g.fillRect(256, 0, 256, 256); g.globalCompositeOperation = 'source-over';
+  for (const [t, x0] of [['36', 512], ['18', 768], ['L', 1024], ['R', 1280]]) { // tall, narrow block numbers, as painted on runways
+    g.save(); g.translate(x0 + 128, 128); g.scale(t.length > 1 ? 0.62 : 0.9, 1); g.fillStyle = '#fff';
+    g.font = '800 250px Barlow, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 10); g.restore();
+  }
+  { // an airliner's shadow: 40 m across the cell, 6.4 px a metre, its middle in the middle of the cell
+    g.save(); g.translate(1536 + 128, 128); g.scale(6.4, 6.4); g.fillStyle = '#fff';
+    const poly = pts => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); };
+    g.beginPath(); g.ellipse(0, 0.5, 2.0, 18.6, 0, 0, Math.PI * 2); g.fill();                        // fuselage
+    for (const sd of [-1, 1]) {
+      poly([[sd * 1.2, 3.5], [sd * 17, -5.2], [sd * 17, -7.6], [sd * 1.2, -4.2]]);                // wings
+      poly([[sd * 0.6, -14.6], [sd * 6.4, -17.9], [sd * 6.4, -19.2], [sd * 0.6, -17.4]]);         // tailplanes
+      g.beginPath(); g.ellipse(sd * 6.2, 1.6, 1.1, 2.3, 0, 0, Math.PI * 2); g.fill();               // engines
+    }
+    g.restore();
+  }
+});
+
+// signs for the buildings: the airfield's name, big hangar numbers and the terminal's lettering. [x, y, w, h] in a 1024 square
+export const AIR_SIGNS = { name: [0, 0, 1024, 200], h1: [0, 200, 200, 200], h2: [200, 200, 200, 200], h3: [400, 200, 200, 200], h4: [600, 200, 200, 200],
+  fire: [0, 400, 640, 120], gates: [0, 520, 1024, 110], tower: [640, 400, 384, 120] };
+export const airSigns = () => make(1024, 1024, (g) => {
+  g.clearRect(0, 0, 1024, 1024);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  { // JET FIELD, with a swept wing under the words
+    g.fillStyle = '#ff5a2c'; g.beginPath(); g.moveTo(90, 170); g.quadraticCurveTo(520, 120, 950, 150); g.lineTo(980, 136); g.quadraticCurveTo(520, 96, 70, 158); g.closePath(); g.fill();
+    g.font = '150px "Lilita One", Impact, sans-serif'; g.lineJoin = 'round';
+    g.strokeStyle = '#13213d'; g.lineWidth = 16; g.strokeText('JET FIELD', 512, 84);
+    g.fillStyle = '#ffffff'; g.fillText('JET FIELD', 512, 84);
+    g.fillStyle = '#ff5a2c'; g.fillText('JET', 512 - 205, 84);
+  }
+  ['1', '2', '3', '4'].forEach((t, i) => { // door numbers in a ring
+    const cx = i * 200 + 100, cy = 300;
+    g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(cx, cy, 92, 0, 7); g.fill();
+    g.strokeStyle = '#13213d'; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, 84, 0, 7); g.stroke();
+    g.fillStyle = '#13213d'; g.font = '800 130px Barlow, Arial, sans-serif'; g.fillText(t, cx, cy + 6);
+  });
+  g.fillStyle = '#c8202a'; g.fillRect(0, 400, 640, 120); // the fire station's name board
+  g.fillStyle = '#fff'; g.font = '800 76px Barlow, Arial, sans-serif'; g.fillText('FIRE  RESCUE', 320, 462);
+  g.fillStyle = '#13213d'; g.fillRect(640, 400, 384, 120); // the tower's name plate
+  g.fillStyle = '#fff'; g.font = '800 60px Barlow, Arial, sans-serif'; g.fillText('TOWER', 832, 462);
+  g.font = '800 84px Barlow, Arial, sans-serif'; g.fillStyle = '#ffffff'; // the terminal's gate lettering
+  g.fillText('DEPARTURES  ·  ARRIVALS', 512, 578);
+});
+
+// the terminal's glass wall: 4 bays of 8 panes (12 m each) over two 5 m storeys, sky reflected in the panes and the
+// rooms behind them; the second texture has the lit rooms alone, for the windows after dark
+export function curtainWall() {
+  const W = 1024, H = 256, PW = 32, SH = 128, r = rng(79), lay = [];
+  for (let i = 0; i < 64; i++) { const v = r(); lay.push(v < 0.42 ? 2 : v < 0.7 ? 1 : 0); }
+  lay[0] = 2; // the control tower's cab uses this pane
+  const tone = lay.map(() => (r() < 0.78 ? 0 : 1));
+  const draw = glow => (g) => {
+    g.fillStyle = glow ? '#000' : '#4a5d70'; g.fillRect(0, 0, W, H);
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 32; i++) {
+      const k = row * 32 + i, s = lay[k], x = i * PW, y = row * SH;
+      if (!glow) {
+        const grd = g.createLinearGradient(0, y, 0, y + SH); grd.addColorStop(0, '#a8bfd4'); grd.addColorStop(0.55, '#5f7891'); grd.addColorStop(1, '#394a5c');
+        g.fillStyle = grd; g.fillRect(x, y, PW, SH);
+        if (s) { g.fillStyle = s === 2 ? 'rgba(255,224,170,.22)' : 'rgba(255,236,205,.09)'; g.fillRect(x + 2, y + 8, PW - 4, SH - 32); }
+        g.fillStyle = 'rgba(255,255,255,.11)'; g.beginPath(); g.moveTo(x + 6, y + 4); g.lineTo(x + 18, y + 4); g.lineTo(x + 8, y + 64); g.lineTo(x + 2, y + 64); g.fill();
+      } else if (s) {
+        g.fillStyle = s === 2 ? (tone[k] ? '#d9e6ff' : '#ffd79c') : '#4a3c2c'; g.fillRect(x + 2, y + 4, PW - 4, SH - 26);
+        if (s === 2) { g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x + 2, y + 5, PW - 4, 5); } // the ceiling lights
+      }
+    }
+    g.fillStyle = glow ? '#000' : '#2b3138'; for (let row = 0; row < 2; row++) g.fillRect(0, row * SH + SH - 22, W, 22); // floor slabs
+    g.fillStyle = glow ? '#000' : '#d3d8de';
+    for (let i = 0; i <= 32; i++) g.fillRect(i * PW - 2, 0, 4, H);
+    for (let row = 0; row < 2; row++) { g.fillRect(0, row * SH, W, 3); g.fillRect(0, row * SH + SH - 23, W, 2); }
+  };
+  return { map: make(W, H, draw(false)), glow: make(W, H, draw(true)) };
+}

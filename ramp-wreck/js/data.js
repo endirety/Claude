@@ -38,6 +38,7 @@ export const ARENAS = [
   { id: 'desert', name: 'Desert Canyon', unlock: 0, info: 'Red rock, hot sand and cactus country', grip: 1, ground: 0.85 },
   { id: 'snow', name: 'Frosty Peaks', unlock: 120, info: 'Icy landings that slide on and on. Snowman bowling!', grip: 0.5, ground: 0.4 },
   { id: 'city', name: 'Neon City', unlock: 250, info: 'Skyscrapers, neon and wet streets. Smash the taxis!', grip: 0.8, ground: 0.7, time: 'night' },
+  { id: 'air', name: 'Jet Field', unlock: 400, info: 'Crash down a real runway. Jets, hangars and an air show!', grip: 0.95, ground: 0.8, time: 'dusk' },
 ];
 export const arenaById = id => ARENAS.find(a => a.id === id) || ARENAS[0];
 export const arenaOpen = (a, best) => best >= a.unlock;

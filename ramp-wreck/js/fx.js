@@ -74,6 +74,7 @@ const GROUND = { // dust kicked up and tyre marks left, per arena
   desert: { dust0: '#d8b48a', dust1: '#e8d2b4', skid: '#2a211b' },
   snow: { dust0: '#f6f9fd', dust1: '#dfe8f3', skid: '#7f92ad' },
   city: { dust0: '#8f9196', dust1: '#c3c5ca', skid: '#0e0e10' }, // grey grit and tyre smoke, black rubber
+  air: { dust0: '#a3a39d', dust1: '#d4d3cc', skid: '#141414' },  // concrete dust off the runway
 };
 const CONF = ['#ff4a1c', '#ffd23f', '#3fd0ff', '#7cff5a', '#ff5fa2', '#a873ff', '#ffffff'].map(h => new THREE.Color(h));
 export const GOLD = ['#ffd23f', '#ffb514', '#fff0a6', '#e89a00'].map(h => new THREE.Color(h)); // coins for the lucky horseshoe

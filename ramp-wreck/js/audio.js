@@ -171,6 +171,45 @@ export function chopperSound(level, pan = 0, dop = 1) {
   if (rot.pan) f(rot.pan.pan, pan, 0.1);
 }
 
+// ---------- jets: an airliner's turbofans, the display team's roar ----------
+const jv = {};
+function roughWave() { // a lumpy wave, for the crackle in a jet's roar
+  const N = 24, re = new Float32Array(N), im = new Float32Array(N);
+  for (let k = 1; k < N; k++) { const a = 1 / k, ph = Math.random() * 6.28; re[k] = a * Math.cos(ph); im[k] = a * Math.sin(ph); }
+  return ac.createPeriodicWave(re, im);
+}
+function buildJet(kind) {
+  const t = ac.currentTime, n = loopNoise(), lp = biquad('lowpass', 1500, 0.5), g = gainNode(0), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  let v;
+  if (kind === 'jets') { // tearing broadband noise with a crackle in it, over a low rumble
+    const b1 = biquad('bandpass', 520, 0.6), b2 = biquad('bandpass', 1500, 0.9), g2 = gainNode(0.55), am = gainNode(0.7);
+    const lfo = ac.createOscillator(); lfo.setPeriodicWave(roughWave()); lfo.frequency.value = 9;
+    const depth = gainNode(0.35); lfo.connect(depth); depth.connect(am.gain);
+    n.connect(b1); b1.connect(am); n.connect(b2); b2.connect(g2); g2.connect(am); am.connect(lp);
+    const rum = biquad('lowpass', 260, 0.7), gR = gainNode(0.8); n.connect(rum); rum.connect(gR); gR.connect(lp);
+    lfo.start(t);
+    v = { lp, g, pan, set: (f, d) => { f(b1.frequency, 520 * d); f(b2.frequency, 1500 * d); f(lfo.frequency, 9 * d); } };
+  } else { // a deep rush of air with the fan's whine on top
+    const b1 = biquad('bandpass', 380, 0.5); n.connect(b1); b1.connect(lp);
+    const w1 = ac.createOscillator(); w1.frequency.value = 2350; const w2 = ac.createOscillator(); w2.type = 'triangle'; w2.frequency.value = 1180;
+    const gW = gainNode(0.02); w1.connect(gW); w2.connect(gW); gW.connect(lp);
+    w1.start(t); w2.start(t);
+    v = { lp, g, pan, set: (f, d) => { f(b1.frequency, 380 * d); f(w1.frequency, 2350 * d); f(w2.frequency, 1180 * d); } };
+  }
+  lp.connect(g); if (pan) { g.connect(pan); pan.connect(sfx); } else g.connect(sfx);
+  jv[kind] = v;
+}
+// kind 'liner' or 'jets'; level 0..1, pan -1..1, dop: Doppler factor (above 1 while it closes in)
+export function jetSound(kind, level, pan = 0, dop = 1) {
+  if (!ok()) return;
+  if (!jv[kind]) { if (level <= 0.002) return; buildJet(kind); }
+  const v = jv[kind], t = ac.currentTime, f = (p, x, tc = 0.12) => p.setTargetAtTime(x, t, tc);
+  f(v.g.gain, level * (kind === 'jets' ? 0.42 : 0.3), 0.15);
+  f(v.lp.frequency, (kind === 'jets' ? 600 + 6400 * level ** 0.6 : 420 + 4200 * level ** 0.7), 0.2); // far off, only the rumble carries
+  v.set(f, dop);
+  if (v.pan) f(v.pan.pan, pan, 0.1);
+}
+
 // ---------- one-shot sounds ----------
 function env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
 function burst(t, dur, peak, type, f, q, dest, sweepTo) {

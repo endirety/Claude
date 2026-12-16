@@ -19,9 +19,9 @@ const SKY_FS = /* glsl */`
   }`;
 
 // where the lamps stand in each arena (x, z): along the boulevard in the city, behind the crowd and across the field elsewhere
-const LAMPS = { city: [[-40, 150], [40, 230], [-40, 780], [40, 860]], desert: [[-52, 120], [-52, 520], [64, 300], [64, 760]], snow: [[-52, 120], [-52, 520], [64, 300], [64, 760]] };
+const LAMPS = { city: [[-40, 150], [40, 230], [-40, 780], [40, 860]], desert: [[-52, 120], [-52, 520], [64, 300], [64, 760]], snow: [[-52, 120], [-52, 520], [64, 300], [64, 760]], air: [[-48, 120], [-48, 480], [62, 300], [62, 900]] };
 // the blimp's circuit: centre z, radius and height
-const ROUTE = { city: [380, 330, 215], desert: [420, 300, 140], snow: [420, 300, 155] };
+const ROUTE = { city: [380, 330, 215], desert: [420, 300, 140], snow: [420, 300, 155], air: [420, 300, 160] };
 
 function ledScreen() {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 128;

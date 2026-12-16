@@ -163,10 +163,76 @@ function cityArt(g) {
   g.fillStyle = '#111'; for (const wx of [tx + 11, tx + 45]) { g.beginPath(); g.arc(wx, ty + 1, 5, 0, 7); g.fill(); }
   g.fillStyle = 'rgba(255,240,180,.9)'; g.fillRect(tx - 2, ty - 8, 3, 3);
 }
+// Jet Field at dusk: the runway running off to the hills, the tower and a hangar, an airliner coming in, and the
+// display team climbing away trailing smoke
+function airArt(g) {
+  const W = 600, H = 240, hz = 150; let seed = 5; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const sky = g.createLinearGradient(0, 0, 0, hz);
+  sky.addColorStop(0, '#2b3e8c'); sky.addColorStop(0.5, '#9a6aa6'); sky.addColorStop(0.82, '#ff9a62'); sky.addColorStop(1, '#ffd394');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const sun = g.createRadialGradient(150, hz - 6, 0, 150, hz - 6, 140); sun.addColorStop(0, 'rgba(255,246,214,1)'); sun.addColorStop(0.08, 'rgba(255,226,170,.95)'); sun.addColorStop(1, 'rgba(255,170,110,0)');
+  g.fillStyle = sun; g.fillRect(0, 0, W, hz);
+  for (const [col, base, amp, f, ph] of [['#7b6f97', hz - 4, 22, 0.011, 1], ['#4d6152', hz + 1, 14, 0.019, 3]]) { // two ranges of hills
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
+    for (let x = 0; x <= W; x += 6) g.lineTo(x, base - amp * (0.55 + 0.45 * Math.sin(x * f + ph)) - 4 * Math.sin(x * f * 3.7 + ph));
+    g.lineTo(W, H); g.fill();
+  }
+  g.strokeStyle = 'rgba(240,236,246,.85)'; g.lineWidth = 1.2; // wind turbines on the far hills
+  for (const [x, y, a] of [[372, 124, 0.3], [400, 120, 1.4], [430, 126, 2.2], [560, 122, 0.9]]) {
+    g.beginPath(); g.moveTo(x, y + 22); g.lineTo(x, y); g.stroke();
+    for (let k = 0; k < 3; k++) { const b = a + k * 2.094; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * 10, y + Math.sin(b) * 10); g.stroke(); }
+  }
+  const gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, '#6f8a4a'); gr.addColorStop(1, '#44702f');
+  g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+  g.fillStyle = 'rgba(255,255,255,.06)'; // mown stripes
+  for (let k = -8; k < 9; k += 2) { g.beginPath(); g.moveTo(300 + k * 18, hz); g.lineTo(300 + (k + 1) * 18, hz); g.lineTo(300 + (k + 1) * 140, H); g.lineTo(300 + k * 140, H); g.fill(); }
+  // the runway, its lines and lights
+  const rx = (u, y) => 300 + u * (16 + (y - hz) / (H - hz) * 184); // u from -1 (left edge) to 1, at height y
+  g.fillStyle = '#7d7f84'; g.beginPath(); g.moveTo(rx(-1, hz), hz); g.lineTo(rx(1, hz), hz); g.lineTo(rx(1, H), H); g.lineTo(rx(-1, H), H); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.14)'; g.beginPath(); g.moveTo(rx(-0.3, hz), hz); g.lineTo(rx(0.3, hz), hz); g.lineTo(rx(0.3, H), H); g.lineTo(rx(-0.3, H), H); g.fill(); // tyre rubber
+  g.fillStyle = '#f4f4f0';
+  for (const u of [-0.94, 0.94]) { g.beginPath(); g.moveTo(rx(u - 0.02, hz), hz); g.lineTo(rx(u + 0.02, hz), hz); g.lineTo(rx(u + 0.02, H), H); g.lineTo(rx(u - 0.02, H), H); g.fill(); }
+  for (let k = 0; k < 9; k++) { // centreline dashes, closer together into the distance
+    const y0 = hz + (H - hz) * Math.pow(k / 9, 1.8), y1 = hz + (H - hz) * Math.pow((k + 0.5) / 9, 1.8);
+    g.beginPath(); g.moveTo(rx(-0.025, y0), y0); g.lineTo(rx(0.025, y0), y0); g.lineTo(rx(0.025, y1), y1); g.lineTo(rx(-0.025, y1), y1); g.fill();
+  }
+  for (let k = 0; k < 6; k++) for (const sd of [-1, 1]) { const u = sd * (0.2 + k * 0.12), y0 = 224, y1 = 240; g.beginPath(); g.moveTo(rx(u - 0.04, y0), y0); g.lineTo(rx(u + 0.04, y0), y0); g.lineTo(rx(u + 0.04, y1), y1); g.lineTo(rx(u - 0.04, y1), y1); g.fill(); } // piano keys
+  for (let k = 0; k < 14; k++) { const y = hz + (H - hz) * Math.pow(k / 14, 1.7); for (const u of [-1.06, 1.06]) { const r = 0.8 + (y - hz) / 40; const lg = g.createRadialGradient(rx(u, y), y, 0, rx(u, y), y, r * 3); lg.addColorStop(0, 'rgba(255,236,190,1)'); lg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = lg; g.beginPath(); g.arc(rx(u, y), y, r * 3, 0, 7); g.fill(); } }
+  // a hangar on the left, the tower on the right
+  g.fillStyle = '#8f9aa6'; g.fillRect(14, 120, 112, 34);
+  g.fillStyle = '#b9c2cb'; g.beginPath(); g.moveTo(10, 122); g.quadraticCurveTo(70, 92, 130, 122); g.fill();
+  g.fillStyle = '#2d5fa8'; g.fillRect(26, 128, 88, 26); g.fillStyle = 'rgba(0,0,0,.18)'; for (let k = 1; k < 5; k++) g.fillRect(26 + k * 17.6, 128, 1.5, 26);
+  g.fillStyle = '#d9dde2'; g.fillRect(508, 62, 12, 92); g.fillRect(498, 140, 32, 14);
+  g.fillStyle = '#c9ced5'; g.beginPath(); g.moveTo(494, 62); g.lineTo(534, 62); g.lineTo(528, 54); g.lineTo(500, 54); g.fill();
+  const cab = g.createLinearGradient(0, 38, 0, 54); cab.addColorStop(0, '#9ef0ff'); cab.addColorStop(1, '#3aa8d8');
+  g.fillStyle = cab; g.beginPath(); g.moveTo(492, 54); g.lineTo(536, 54); g.lineTo(540, 38); g.lineTo(488, 38); g.fill();
+  g.fillStyle = '#3e434b'; g.fillRect(488, 34, 52, 4); g.fillRect(512, 22, 2, 12);
+  g.fillStyle = '#ff3b30'; g.beginPath(); g.arc(513, 21, 2.2, 0, 7); g.fill();
+  // an airliner on approach, landing lights on
+  g.fillStyle = '#eef0f4'; g.beginPath(); g.ellipse(248, 98, 13, 2.6, -0.08, 0, 7); g.fill();
+  g.fillRect(244, 93, 2, 10); g.beginPath(); g.moveTo(236, 99); g.lineTo(229, 92); g.lineTo(233, 92); g.lineTo(241, 98); g.fill();
+  const ll = g.createRadialGradient(258, 100, 0, 258, 100, 12); ll.addColorStop(0, 'rgba(255,255,240,1)'); ll.addColorStop(0.2, 'rgba(255,250,220,.8)'); ll.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = ll; g.beginPath(); g.arc(258, 100, 12, 0, 7); g.fill();
+  // the display team climbing away to the right, trailing smoke
+  const trail = (x0, y0, cx, cy, x1, y1, col) => {
+    for (const [w, a] of [[9, 0.25], [5, 0.5], [2.2, 0.95]]) { g.strokeStyle = col.replace('A', a); g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.stroke(); }
+    const ang = Math.atan2(y1 - cy, x1 - cx); g.save(); g.translate(x1, y1); g.rotate(ang); g.fillStyle = '#1c2f6e';
+    g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -2); g.lineTo(-7, 0); g.lineTo(-6, 2); g.fill();
+    g.beginPath(); g.moveTo(1, 0); g.lineTo(-4, -6); g.lineTo(-5, -6); g.lineTo(-3, 0); g.lineTo(-5, 6); g.lineTo(-4, 6); g.fill(); g.restore();
+  };
+  trail(170, 120, 300, 108, 408, 30, 'rgba(255,255,255,A)');
+  trail(160, 128, 292, 116, 392, 52, 'rgba(255,112,40,A)'); trail(176, 112, 314, 100, 428, 14, 'rgba(255,112,40,A)');
+  trail(150, 136, 282, 124, 372, 74, 'rgba(56,160,255,A)'); trail(184, 104, 326, 90, 450, 4, 'rgba(56,160,255,A)');
+  // the ramp, as in every arena
+  g.fillStyle = '#3b3d44'; g.beginPath(); g.moveTo(40, 212); g.lineTo(178, 212); g.quadraticCurveTo(205, 205, 222, 176); g.lineTo(222, 212); g.lineTo(240, 212); g.lineTo(240, 222); g.lineTo(40, 222); g.fill();
+  g.fillStyle = '#ffcc1f'; g.beginPath(); g.moveTo(214, 186); g.lineTo(222, 176); g.lineTo(222, 186); g.fill();
+  void R;
+}
 function arenaArt(id) {
   if (artCache[id]) return artCache[id];
   const c = document.createElement('canvas'); c.width = 600; c.height = 240; const g = c.getContext('2d');
   if (id === 'city') { cityArt(g); return (artCache[id] = c.toDataURL('image/jpeg', 0.88)); }
+  if (id === 'air') { airArt(g); return (artCache[id] = c.toDataURL('image/jpeg', 0.88)); }
   let seed = id === 'snow' ? 7 : 3; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const snow = id === 'snow', W = 600, H = 240, hz = 160;
   const sky = g.createLinearGradient(0, 0, 0, hz);

@@ -739,7 +739,10 @@ function updateRun(dt) {
     run.countdown -= dt;
     const n = Math.ceil(run.countdown);
     if (n < run.beep && n >= 1) { run.beep = n; ui.countdown(n); SND.play.beep(false); }
-    if (run.countdown <= 0) { state = 'run'; ui.show('run'); ui.countdown(0); SND.play.beep(true); replay.setRec(true); }
+    if (run.countdown <= 0) {
+      state = 'run'; ui.show('run'); ui.countdown(0); SND.play.beep(true); replay.setRec(true);
+      if (W.life && W.life.launch) W.life.launch(car.group.position); // at Jet Field: the display team roars over
+    }
     stepPhysics(dt, { lean: 0, nitro: false });
   } else {
     run.t += dt; run.simT += dt * timeScale;
@@ -842,6 +845,25 @@ function chopperSound(dt) {
   _hr.set(1, 0, 0).applyQuaternion(camera.quaternion);
   const level = Math.min(1, (24 / d) ** 1.1) * (state === 'garage' ? 0.6 : 1);
   SND.chopperSound(level, Math.max(-1, Math.min(1, _hc.dot(_hr) / d)) * 0.85, dop);
+}
+
+// Jet Field's aircraft: the loudest airliner and the display team, panned and pitched like the helicopter
+const _jc = new THREE.Vector3();
+function jetSounds() {
+  const src = W.life && W.life.sources;
+  let jl = 0, jp = 0, jd = 1, ll = 0, lpn = 0, ld = 1;
+  if (src && state !== 'boot') {
+    _hr.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    for (const s of src) {
+      const loud = s.loud; if (loud <= 0) continue;
+      _jc.subVectors(s.pos, camera.position);
+      const d = Math.max(1, _jc.length()), level = Math.min(1, ((s.kind === 'jets' ? 260 : 170) / d) ** 1.25) * loud;
+      const closing = -s.vel.dot(_jc) / d, dop = clamp(343 / (343 - clamp(closing, -200, 200)), 0.6, 1.8), pan = clamp(_jc.dot(_hr) / d, -1, 1) * 0.85;
+      if (s.kind === 'jets') { jl = level; jp = pan; jd = dop; } else if (level > ll) { ll = level; lpn = pan; ld = dop; }
+    }
+  }
+  const k = state === 'garage' ? 0.7 : 1;
+  SND.jetSound('liner', ll * k, lpn, ld); SND.jetSound('jets', jl * k, jp, jd);
 }
 
 // ---------- camera ----------
@@ -1000,6 +1022,7 @@ function frame(now) {
   updateCamera(dt);
   W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera, state);
   chopperSound(dt);
+  jetSounds();
   if (state === 'run' && run && run.shotAt !== null && run.simT >= run.shotAt && car && car.rb) { snapPhoto(run.shotKind); run.shotAt = null; }
   renderer.info.reset();
   if (post) post.render(W.scene, camera); else renderer.render(W.scene, camera);
@@ -1015,7 +1038,7 @@ async function start(hot) {
     await Promise.race([Promise.all(['64px "Lilita One"', '700 16px Barlow', '800 16px Barlow', '600 16px Barlow'].map(f => document.fonts.load(f))), sleep(3500)]).catch(() => {});
     ui.loading(0.3, 'Starting the physics engine…');
     await RAPIER.init();
-    ui.loading(0.55, { snow: 'Building Frosty Peaks…', city: 'Lighting up Neon City…' }[S.arena] || 'Building the desert…');
+    ui.loading(0.55, { snow: 'Building Frosty Peaks…', city: 'Lighting up Neon City…', air: 'Clearing the runway…' }[S.arena] || 'Building the desert…');
     await sleep(30);
     const canvas = document.getElementById('cv');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });

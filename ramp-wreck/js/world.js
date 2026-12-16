@@ -11,6 +11,7 @@ import { createChopper } from './chopper.js';
 import { setSearchlight } from './searchlight.js';
 import { createSkyShow } from './skyshow.js';
 import { buildSnowLife, liftClear, lodgeClear } from './snowlife.js';
+import { buildAirfield } from './airfield.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
 export const GR = { GROUND: 1, CAR: 2, PROP: 4, DEBRIS: 8, DUMMY: 16 };
@@ -204,7 +205,17 @@ const TIME_CITY = {
     win: 1.0, dark: 0.5, neon: 2.8, lampGlow: 4.0, pool: 0.45, board: 0.6, ring: '#0c0d16', ringLit: 1.0, steam: '#a497cf', steamA: 0.5 },
 };
 
-const TIMESETS = { desert: TIME, snow: TIME_SNOW, city: TIME_CITY };
+// the airfield: a clear blue day over green grass, a golden evening, and a night of runway lights under the stars
+const TIME_AIR = {
+  day: { sun: [0.42, 0.6, -0.68], sunCol: '#fff3e2', sunI: 2.8, top: '#2765cc', mid: '#84b9ee', hor: '#dde9f3', gnd: '#7d9a5c', disk: '#fff6e4', halo: 1, cloud: [0.98, 0.98, 0.99], stars: 0,
+    hemiSky: '#d4e5ff', hemiGnd: '#86a067', hemiI: 0.95, fog: '#d3e1ee', fogNear: 480, fogFar: 4600, env: 0.62, exp: 1.0, lamps: 0, boards: 0 },
+  dusk: { sun: [0.5, 0.14, 0.85], sunCol: '#ffb47c', sunI: 3.1, top: '#25306f', mid: '#cc7a72', hor: '#ffc287', gnd: '#6b6a48', disk: '#ffd69c', halo: 1.3, cloud: [0.95, 0.5, 0.42], stars: 0,
+    hemiSky: '#f0baa4', hemiGnd: '#4f5236', hemiI: 0.58, fog: '#d79a80', fogNear: 520, fogFar: 4200, env: 0.5, exp: 0.98, lamps: 0.45, boards: 0.25 },
+  night: { sun: [0.5, 0.62, -0.6], sunCol: '#c0d0ff', sunI: 1.6, top: '#02060f', mid: '#08152f', hor: '#1f3158', gnd: '#0b1116', disk: '#e4ecff', halo: 0.3, cloud: [0.02, 0.026, 0.05], stars: 1,
+    hemiSky: '#4b64a4', hemiGnd: '#1d2a22', hemiI: 0.62, fog: '#0b1426', fogNear: 220, fogFar: 2600, env: 0.32, exp: 1.2, lamps: 1, boards: 0.9 },
+};
+
+const TIMESETS = { desert: TIME, snow: TIME_SNOW, city: TIME_CITY, air: TIME_AIR };
 
 export function createWorld(renderer, opt = {}) {
   const mobile = !!opt.mobile;
@@ -578,12 +589,15 @@ export function createWorld(renderer, opt = {}) {
     skyshow.setArena(id);
     if (id === 'snow') snowy(arenaGroup);
     else if (id === 'city') { city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES }); city.setHdr(W.hdr); }
+    else if (id === 'air') life = buildAirfield(arenaGroup, { arenaTex });
     else desert(arenaGroup);
     const sm = strip.material, SURF = { snow: ['pack', TX.snowpack, 0.38, 1], city: ['road', TX.road, 0.45, 1.1] }[id] || ['dirt', TX.dirt, 1, 0.5];
     sm.map = arenaTex(SURF[0], SURF[1]); sm.roughness = SURF[2]; sm.envMapIntensity = SURF[3]; sm.needsUpdate = true;
     // white paint vanishes on snow: blue lines and red numbers there, like an ice rink
-    fieldMats.line.color.set(id === 'snow' ? '#2a66d9' : '#ffffff'); fieldMats.line.opacity = id === 'snow' ? 0.8 : 0.72;
-    fieldMats.num.color.set(id === 'snow' ? '#d8283a' : '#ffffff');
+    // and on the runway the show's distance marks are yellow, apart from the runway's own white paint
+    fieldMats.line.color.set({ snow: '#2a66d9', air: '#ffc21a' }[id] || '#ffffff'); fieldMats.line.opacity = { snow: 0.8, air: 0.85 }[id] || 0.72;
+    fieldMats.num.color.set({ snow: '#d8283a', air: '#ffc21a' }[id] || '#ffffff');
+    strip.visible = id !== 'air'; // the runway is its own landing strip
     snowfall.visible = id === 'snow';
   }
 
@@ -829,7 +843,7 @@ export function createWorld(renderer, opt = {}) {
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
       if (city) city.update(dt);
-      if (life) life.update(dt, focus);
+      if (life) life.update(dt, focus, cam, renderer.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), mode);
       if (dressing) dressing.update(dt, focus);
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);
       sun.target.position.copy(focus); sun.target.updateMatrixWorld();
