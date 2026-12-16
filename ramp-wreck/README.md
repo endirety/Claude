@@ -7,10 +7,12 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 
 - `index.html`: page layout and all CSS (garage, HUD, results, loading screen).
 - `js/main.js`: start-up, game states, camera, physics stepping, scoring and saving.
-- `js/world.js`: sky, lighting, desert, ramp tower (rebuilt per ramp level), garage pit.
+- `js/world.js`: sky, lighting and time of day (noon, sunset, night), desert, ramp tower (rebuilt per ramp level), floodlights, garage pit.
+- `js/stands.js`: grandstands along the landing strip with a crowd that cheers big moments.
 - `js/car.js`: procedural 3D cars, suspension, air control, dents, parts that fly off, crash-test dummy.
-- `js/props.js`: things to smash on the landing field (crates, barrels, explosive barrels, tyres, cones, junk cars).
-- `js/fx.js`: particles (dust, smoke, fire, sparks), glass and wood shards, cash popups, camera shake.
+- `js/props.js`: things to smash on the landing field (crates, barrels, explosive barrels, tyres, cones, junk cars, giant bowling pins).
+- `js/fx.js`: particles (dust, smoke, fire, sparks, nitro), tyre marks, confetti, glass and wood shards, cash popups, camera shake.
+- `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.
 - `js/ui.js`: garage screens, HUD and touch controls, countdown, results.
 - `js/audio.js`: all sound, synthesised with Web Audio (engine, crashes, music).
 - `js/textures.js`: canvas-drawn textures (sand, wood, signs, banner).
@@ -24,6 +26,8 @@ For example: `npx serve ramp-wreck` or `python3 -m http.server` inside the folde
 It is deployed from this branch to Cloudflare Pages, with `ramp-wreck` as the output directory.
 
 Progress is saved in the browser's localStorage.
+
+Testing switches in the address: `?nobloom` turns the glow off, `?bloom` keeps it on even when the device is slow.
 
 ## Controls
 
