@@ -16,6 +16,7 @@ import { createReplay } from './replay.js';
 import { createTarget } from './target.js';
 import { createPhoto, shareCard } from './photo.js';
 import { dressCar, setBoostHdr, rocketNozzle, fuseTip } from './boosts.js';
+import { modCar } from './mods.js';
 
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -26,7 +27,7 @@ const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
 // short vibrations on phones that support them (Android); throttled so a long crash doesn't buzz nonstop
 let buzzT = 0;
 const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator.vibrate || (S && S.haptics === false)) return; buzzT = now + 110; try { navigator.vibrate(p); } catch (e) { /* not allowed */ } };
-const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!' };
+const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!', wingL: 'WING!', wingR: 'WING!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
 let S, ui, renderer, camera, W, props, decor, fx, rings, replay, target, photo, shareInfo = null, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
@@ -71,6 +72,13 @@ const H = {
     S.cash -= c; S.up[id]++; writeSave(S);
     SND.play.coin(); ui.flashCash();
     if (id === 'ramp') { W.buildTrack(S.up.ramp); SND.play.wood(); }
+    if (car && car.mods && state === 'garage' && !previewId) { // the upgrade shows on the car
+      modCar(car, S.up, true);
+      if (id === 'wings') SND.play.swoosh();
+      else if (id === 'nitro') SND.play.nitro();
+      else if (id === 'engine' && S.up.engine >= 4) SND.play.thud(0.5);
+      else if (id === 'sponsor') SND.play.spray();
+    }
     ui.render(S);
   },
   buyCar(id) {
@@ -192,10 +200,10 @@ function applyArena(id) {
 const paintOf = id => (S.paint && S.paint[id]) || 'stock';
 const armedKey = () => S.armed.slice().sort().join(',');
 function showGarageCar(id, pid = paintOf(id)) {
-  if (car && car.S.id === id && car.S.paintId === pid && !car.launched && car.boostKey === armedKey()) return;
+  if (car && car.S.id === id && car.S.paintId === pid && !car.launched && car.boostKey === armedKey()) { modCar(car, S.up); return; }
   if (car) car.dispose();
   car = new Car(carSpec(id, pid), W.scene);
-  dressCar(car, S.armed);
+  dressCar(car, S.armed); modCar(car, S.up);
   W.scene.add(car.group);
   parkOnTurntable();
 }
@@ -224,7 +232,7 @@ async function startRun() {
   props.spawn(rw, RAPIER);
   const boosts = S.armed.slice(); S.armed = []; writeSave(S); // boosts are used up by the run
   car = new Car(carSpec(S.car, paintOf(S.car)), W.scene);
-  dressCar(car, boosts);
+  dressCar(car, boosts); modCar(car, S.up);
   W.scene.add(car.group);
   car.startRails(W.track, S.up); car.grip = arenaById(S.arena).grip;
   const plan = planRun(W.track, car, S.up, boosts.includes('rocket'));
@@ -540,6 +548,8 @@ function handleEvents() {
       SND.play.part(); fx.sparks(e.pos, 10, 6);
       if (PART_LABEL[e.name]) pop(PART_LABEL[e.name], e.pos, 'part', 2);
       else if (e.name.startsWith('wheel')) pop('WHEEL!', e.pos, 'part', 2.5);
+    } else if (e.type === 'wings') { // glider wings shoot out
+      SND.play.swoosh(); pop('WINGS!', _v.copy(car.group.position).setY(car.group.position.y + 1.4), '', 2);
     } else if (e.type === 'eject') {
       SND.play.flip(); ui.trick('EJECTED!', 'gold'); pop(`+$${PAY.eject}`, e.pos, '', 4); W.stands.cheer(0.9);
     } else if (e.type === 'trick') {
@@ -905,6 +915,7 @@ function frame(now) {
     stepPhysics(dt, { lean: 0, nitro: false }); car.events.length = 0; car.sync(dt); props.sync();
   }
   if (car && car.boost) car.boost.tick();
+  if (car && car.mods && state !== 'replay') car.mods.tick(dt * (state === 'garage' || state === 'boot' ? 1 : timeScale), state);
   if (car && state !== 'garage' && state !== 'boot') target.update(dt * timeScale, car.group.position, state === 'replay' ? replay.touched : car.touched);
   updatePops(dt);
   engineSound(dt);

@@ -128,7 +128,7 @@ float ptNoise(vec3 x) {
 }
 `;
 const PAINT_FRAG = `
-float ptRust = 0.0;
+float ptRust = 0.0, ptDecal = 0.0;
 if (uFlip > 0.5) { // colour-shift paint: the colour depends on the angle you look at it from
   float ptF = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
   diffuseColor.rgb = mix(mix(uFlipA, uFlipB, smoothstep(0.05, 0.55, ptF)), uFlipC, smoothstep(0.5, 0.92, ptF));
@@ -145,18 +145,61 @@ if (dot(vRest, vRest) > 1e-6) {
     float bd = smoothstep(uBand.x - aw, uBand.x + aw, y) * (1.0 - smoothstep(uBand.y - aw, uBand.y + aw, y)) * step(uBand.z, abs(vRest.x));
     diffuseColor.rgb = mix(diffuseColor.rgb, uBandCol, bd);
   }
-  if (uRust > 0.0) {
-    vec3 rp = vRest * uRustScale;
-    float n = ptNoise(rp * 3.1) * 0.62 + ptNoise(rp * 9.0) * 0.38;
-    ptRust = smoothstep(1.0 - uRust, 1.06 - uRust, n);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uRustCol * (0.65 + 0.6 * ptNoise(rp * 26.0)), ptRust);
+}
+`;
+const RUST_FRAG = `
+if (uRust > 0.0 && dot(vRest, vRest) > 1e-6) {
+  vec3 rp = vRest * uRustScale;
+  float n = ptNoise(rp * 3.1) * 0.62 + ptNoise(rp * 9.0) * 0.38;
+  ptRust = smoothstep(1.0 - uRust, 1.06 - uRust, n);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uRustCol * (0.65 + 0.6 * ptNoise(rp * 26.0)), ptRust);
+}
+`;
+// sponsor stickers (mods.js lays them out): each is projected from the side, or from above, onto the body as it was
+// built, so it crumples with the dents and flies off with its panel. Mipmaps are picked from the rest position's
+// derivatives, taken outside the loop.
+export const DEC_N = 8;
+const DECAL_PARS = `
+uniform sampler2D uDecTex;
+uniform vec4 uDecA[${DEC_N}], uDecB[${DEC_N}], uDecC[${DEC_N}]; // A: centre, half size; B: atlas rect; C: mode, cut, alpha, repeats
+uniform int uDecN;
+`;
+const DECAL_FRAG = `
+if (uDecN > 0 && dot(vRest, vRest) > 1e-6) {
+  vec3 rdx = dFdx(vRest), rdy = dFdy(vRest);
+  for (int i = 0; i < ${DEC_N}; i++) {
+    if (i >= uDecN) break;
+    vec4 A = uDecA[i], B = uDecB[i], C = uDecC[i];
+    vec2 p, gx, gy;
+    if (C.x < 0.5) { // on a side, read from that side
+      if (abs(vRest.x) < C.y) continue;
+      float sd = vRest.x > 0.0 ? -1.0 : 1.0;
+      p = vec2(sd * (vRest.z - A.x), vRest.y - A.y); gx = vec2(sd * rdx.z, rdx.y); gy = vec2(sd * rdy.z, rdy.y);
+    } else if (C.x < 1.5) { // on top, read from behind the car
+      if (vRest.y < C.y) continue;
+      p = vec2(A.x - vRest.x, vRest.z - A.y); gx = vec2(-rdx.x, rdx.z); gy = vec2(-rdy.x, rdy.z);
+    } else if (C.x < 2.5) { // on the back
+      if (vRest.z > C.y) continue;
+      p = vec2(A.x - vRest.x, vRest.y - A.y); gx = vec2(-rdx.x, rdx.y); gy = vec2(-rdy.x, rdy.y);
+    } else { // on top, read from in front of the car (the bonnet)
+      if (vRest.y < C.y) continue;
+      p = vec2(vRest.x - A.x, A.y - vRest.z); gx = vec2(rdx.x, -rdx.z); gy = vec2(rdy.x, -rdy.z);
+    }
+    vec2 uv = p / A.zw * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) continue;
+    vec2 k = 0.5 * B.zw / A.zw * vec2(C.w, 1.0);
+    uv.x = fract(uv.x * C.w);
+    vec4 c = textureGrad(uDecTex, B.xy + uv * B.zw, gx * k, gy * k);
+    float a = c.a * C.z;
+    diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, a);
+    ptDecal = max(ptDecal, a);
   }
 }
 `;
 // metal flake: tiny tilted mirrors under the clear coat that glint as the light moves;
 // faded out once a flake gets smaller than a pixel so far-away cars don't shimmer
 const FLAKE_FRAG = `
-if (uFlake > 0.0 && dot(vRest, vRest) > 1e-6) {
+if (uFlake > 0.0 && ptDecal < 0.5 && dot(vRest, vRest) > 1e-6) {
   vec3 fc = floor(vRest * 150.0);
   vec3 fh = vec3(ptHash(fc), ptHash(fc + 17.31), ptHash(fc + 41.73)) - 0.5;
   float fpx = length(fwidth(vRest)) * 150.0, fon = step(0.55, ptHash(fc + 7.77));
@@ -165,9 +208,9 @@ if (uFlake > 0.0 && dot(vRest, vRest) > 1e-6) {
 `;
 // colours for paints that change with the viewing angle: face-on, side-on, grazing
 const FLIP = { shift: [0x4c17c4, 0x0a9c97, 0xe2bf3a], pearl: [0xf6f3ec, 0xefdff0, 0xcfe9e3] };
-function paintShader(mat, S) {
+function paintShader(mat, S, dec = null) {
   const st = S.stripes != null, band = S.band != null, rust = S.rust || 0, fl = S.finish === 'flake', flip = FLIP[S.finish];
-  if (!st && !band && !rust && !fl && !flip) return mat;
+  if (!st && !band && !rust && !fl && !flip && !dec) return mat;
   const by = S.bandY || [-0.08, 0.04];
   const u = {
     uStripeCol: { value: new THREE.Color(st ? S.stripes : 0) }, uStripe: { value: new THREE.Vector4(0.1, 0.28, S.H * 0.2, st ? 1 : 0) },
@@ -175,17 +218,19 @@ function paintShader(mat, S) {
     uRustCol: { value: new THREE.Color(S.rustCol ?? 0x7a3f1d) }, uRust: { value: rust }, uRustScale: { value: S.rustScale || 1 },
     uFlake: { value: fl ? 0.7 : 0 }, uFlip: { value: flip ? 1 : 0 },
     uFlipA: { value: new THREE.Color(flip ? flip[0] : 0) }, uFlipB: { value: new THREE.Color(flip ? flip[1] : 0) }, uFlipC: { value: new THREE.Color(flip ? flip[2] : 0) },
+    ...(dec || {}), // shared by the car's paints, so mods.js can change the stickers in place
   };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = 'attribute vec3 aRest;\nvarying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRest = aRest;');
-    sh.fragmentShader = PAINT_PARS + sh.fragmentShader
-      .replace('#include <color_fragment>', PAINT_FRAG + '\n#include <color_fragment>')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.85, ptRust);')
+    sh.fragmentShader = PAINT_PARS + (dec ? DECAL_PARS : '') + sh.fragmentShader
+      .replace('#include <color_fragment>', PAINT_FRAG + (dec ? DECAL_FRAG : '') + RUST_FRAG + '\n#include <color_fragment>')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(roughnessFactor, 0.85, ptRust), 0.36, ptDecal);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - ptDecal;') // vinyl, even on chrome
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FLAKE_FRAG)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - ptRust;\n#endif');
   };
-  mat.customProgramCacheKey = () => `paint-${st}-${band}-${rust > 0}-${fl}-${!!flip}`;
+  mat.customProgramCacheKey = () => `paint-${st}-${band}-${rust > 0}-${fl}-${!!flip}-${!!dec}`;
   return mat;
 }
 
@@ -352,6 +397,13 @@ export class Car {
     const soft = !!spec.soft, om = TAU * (soft ? 1.25 : 1.75), k = spec.mass / 4 * om * om, sag = GRAVITY / (om * om), ls = soft ? 0.5 : 0.22, travel = soft ? 0.4 : 0.16;
     this.su = { k, c: 2 * 0.42 * Math.sqrt(k * spec.mass / 4), sag, ls, L0: ls + sag, lmin: ls - travel };
     this.rideH = this.F.hh + spec.clear; // body centre above the ground when parked
+    this.dec = { // sponsor stickers, shared by the paints (mods.js fills them in)
+      uDecTex: { value: null }, uDecN: { value: 0 },
+      uDecA: { value: Array.from({ length: DEC_N }, () => new THREE.Vector4()) },
+      uDecB: { value: Array.from({ length: DEC_N }, () => new THREE.Vector4()) },
+      uDecC: { value: Array.from({ length: DEC_N }, () => new THREE.Vector4()) },
+    };
+    this.flameK = 1; this.wingK = 0; this.mods = null; // visible upgrades (mods.js)
     this.build();
     this.mode = 'idle'; this.rb = null; this.damage = 0; this.glassBroken = false; this.ejected = false;
     this.s = 0; this.v = 0; this.fuel = 0; this.touched = false; this.launched = false; this.air = false; this.airTime = 0; this.lastHit = 9;
@@ -377,9 +429,9 @@ export class Car {
     const S = this.S, F = this.F, root = this.root;
     if (!sharedTex) sharedTex = { head: TX.dummyHead() };
     const pm = { color: S.paint, vertexColors: true, ...(FINISH[S.finish] || FINISH.gloss) };
-    const paint = this.mat(paintShader(new THREE.MeshPhysicalMaterial(pm), S));
-    const paintDS = this.mat(paintShader(new THREE.MeshPhysicalMaterial({ ...pm, side: THREE.DoubleSide }), S));
-    const roofMat = S.roof ? this.mat(new THREE.MeshPhysicalMaterial({ color: S.roof, metalness: 0.2, roughness: 0.35, clearcoat: 1, vertexColors: true, side: THREE.DoubleSide })) : paintDS;
+    const paint = this.mat(paintShader(new THREE.MeshPhysicalMaterial(pm), S, this.dec));
+    const paintDS = this.mat(paintShader(new THREE.MeshPhysicalMaterial({ ...pm, side: THREE.DoubleSide }), S, this.dec));
+    const roofMat = S.roof ? this.mat(paintShader(new THREE.MeshPhysicalMaterial({ color: S.roof, metalness: 0.2, roughness: 0.35, clearcoat: 1, vertexColors: true, side: THREE.DoubleSide }), { W: S.W, H: S.H }, this.dec)) : paintDS;
     const trim = this.mat(new THREE.MeshStandardMaterial({ color: S.trim, metalness: 0.6, roughness: 0.35 }));
     const dark = this.mat(new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.75, vertexColors: true, side: THREE.DoubleSide }));
     const glass = this.mat(new THREE.MeshPhysicalMaterial({ color: 0x0b1218, metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.74, envMapIntensity: 2.6, clearcoat: 1, clearcoatRoughness: 0.02 }));
@@ -389,7 +441,7 @@ export class Car {
     const rimMat = this.mat(new THREE.MeshStandardMaterial({ color: S.rim, metalness: 0.85, roughness: 0.28, vertexColors: true }));
     this.dummyMat = this.mat(new THREE.MeshStandardMaterial({ color: 0xf3c623, roughness: 0.55 }));
     this.headMat = this.mat(new THREE.MeshStandardMaterial({ map: sharedTex.head, roughness: 0.5 }));
-    this.paint = paint;
+    this.paint = paint; this.dark = dark; this.trim = trim;
     const mesh = (geo, m, parent = root, shadow = true) => {
       if (m.vertexColors && !geo.attributes.color) geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
       const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; parent.add(o); if (!this.geos.includes(geo)) this.geos.push(geo); return o; };
@@ -437,6 +489,7 @@ export class Car {
       for (let i = 0; i < pp.count; i++) if (pp.getY(i) > 0 && pp.getZ(i) < 0) pp.setY(i, -0.03); // slopes down towards the windscreen
       g.computeVertexNormals();
       const zc = (z1 + hl * 0.95) / 2, sc = mesh(g, paint, hood.obj); sc.position.set(0, F.yTop(zc) + 0.05, zc);
+      this.scoop = sc; // a supercharger takes its place (mods.js)
       const intake = mesh(lampGeo(0.46, 0.08, 0.02, false), dark, sc, false); intake.position.set(0, 0.012, 0.36);
     }
 
@@ -446,6 +499,7 @@ export class Car {
       for (const sx of [1, -1]) { const r = mesh(new THREE.BoxGeometry(0.07, 0.26, z0 + hl * 0.96 - 0.05), paint); r.position.set(sx * (hw - 0.07), hh + 0.1, (z0 - hl * 0.96) / 2); }
       const tg = mesh(new THREE.BoxGeometry(S.W - 0.12, 0.3, 0.07), paint);
       tg.position.set(0, hh + 0.09, -hl * 0.955);
+      { const a = tg.geometry.attributes.position.array.slice(); for (let i = 0; i < a.length; i += 3) { a[i + 1] += hh + 0.09; a[i + 2] -= hl * 0.955; } tg.geometry.setAttribute('aRest', new THREE.BufferAttribute(a, 3)); } // stickers
       this.part('tailgate', tg, { hp: 16, mass: 14, half: [hw - 0.06, 0.15, 0.05] });
     }
 
@@ -483,6 +537,7 @@ export class Car {
           inner = Math.abs(x0) - (n - 0.5) * step;
           this.part(`light${sz > 0 ? 'F' : 'R'}${sx}`, grp, { hp: 5, kind: 'light' });
         }
+        if (sz < 0) this.rearFace = { y0: bg.top + 0.02, y1: F.yTop(zf) - 0.035, x: inner - 0.05, z: zf }; // room for a sticker between the lamps
         if (sz > 0) { // grille between the headlights
           const gw = Math.max(0.2, 2 * (inner - 0.05)), gh = Math.min(0.16, room - 0.05);
           const gr = new THREE.Group(); root.add(gr);
@@ -494,6 +549,7 @@ export class Car {
       } else { // low nose or tail: slim lamps lie on the sloping top surface
         lw = 0.34; lh = 0.075; round = false;
         const zl = sz * (ze - 0.17);
+        if (sz < 0) this.rearFace = { y0: bg.top + 0.02, y1: F.yTop(zf) - 0.03, x: F.wPlan(zf) * 0.62, z: zf };
         for (const sx of [1, -1]) {
           const P = new THREE.Vector3(), N = new THREE.Vector3();
           surfPoint(F, zl, sx * F.wPlan(zl) * 0.6, P, N);
@@ -558,6 +614,7 @@ export class Car {
     for (const sx of [1, -1]) { const arm = mesh(new THREE.CapsuleGeometry(0.045, 0.32, 4, 8), this.dummyMat, dm, false); arm.position.set(sx * 0.17, 0.4, 0.14); arm.rotation.x = 1.15; arm.rotation.z = -sx * 0.15; }
     const sc = Math.min(1, (F.ch + 0.1) / 0.78);
     dm.scale.setScalar(sc); dm.position.set(xSeat, ySeat, zSeat);
+    this.seat = { x: xSeat, y: ySeat, z: zSeat, sc }; // the passenger seat is at -x
 
     // wheels
     const wg = wheelGeos(S); this.geos.push(wg.tire, wg.rim);
@@ -919,6 +976,7 @@ export class Car {
       .setAngvel({ x: (Math.random() - 0.5) * 14, y: (Math.random() - 0.5) * 14, z: (Math.random() - 0.5) * 14 })
       .setLinearDamping(0.08).setAngularDamping(0.3));
     const C = part.kind === 'wheel' ? R.ColliderDesc.cylinder(half[0], half[1]).setRotation(QZ90) : R.ColliderDesc.cuboid(half[0], half[1], half[2]);
+    if (part.co) C.setTranslation(part.co[0], part.co[1], part.co[2]); // a collider away from the part's origin (wings hinge at the car)
     C.setMass(part.mass).setFriction(0.6).setRestitution(part.kind === 'wheel' ? 0.45 : 0.2).setCollisionGroups(groups(GR.DEBRIS, GR.GROUND | GR.PROP | GR.DEBRIS));
     rw.createCollider(C, b);
     this.debris.push({ obj, body: b });
@@ -1025,7 +1083,7 @@ export class Car {
   flames(boost, rocket) {
     const R = Math.random, fl = this.flame, rf = this.rocketFlame;
     fl.visible = boost;
-    if (boost) { fl.scale.set(0.85 + R() * 0.3, 0.85 + R() * 0.3, 0.8 + R() * 0.45); fl.children[1].scale.z = 0.75 + R() * 0.35; }
+    if (boost) { const k = this.flameK; fl.scale.set((0.85 + R() * 0.3) * k, (0.85 + R() * 0.3) * k, (0.8 + R() * 0.45) * k); fl.children[1].scale.z = 0.75 + R() * 0.35; }
     if (rf) { rf.visible = rocket; if (rocket) { const w = 0.88 + R() * 0.24; rf.scale.set(w, w, 0.8 + R() * 0.5); rf.children[1].scale.z = 0.7 + R() * 0.45; } }
   }
   // squash and stretch of the body when the bouncy tyres throw it back up: a quick, wobbling spring

@@ -14,13 +14,14 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/rings.js`: stunt rings placed along each car's flight path; flying through one gives cash and a speed kick, and the last one is a harder gold ring.
 - `js/target.js`: the painted landing target (red and cream rings, a glowing arrow above it); touching down on it pays a bonus, and the yellow centre pays a bigger BULLSEYE bonus.
 - `js/boosts.js`: one-run power-ups bought in the garage's Boosts tab, and the props they put on the car: a roof rocket that fires at the lip, TNT that goes off at the first big hit, bouncy tyres that spring the car back up, and a lucky horseshoe for ×1.5 cash.
+- `js/mods.js`: upgrades you can see on the car: sponsor stickers (more at each Sponsors level, drawn by the paint shader so they dent with the panels), a chrome supercharger through the bonnet from Engine level 4, nitro bottles from Nitro level 3, and glider wings that shoot out after take-off and snap off in the crash.
 - `js/photo.js`: a second camera snaps the crash of each run; the results card shows it, and it becomes a share card (the phone's share sheet, or a download on computers).
 - `js/replay.js`: records each run and plays it back like a TV replay (cameras at the lip, alongside the flight and at the crash, slow motion at the big hit); the REPLAY button on the results card starts it.
 - `js/fx.js`: particles (dust, smoke, fire, sparks, nitro), tyre marks, confetti, glass and wood shards, cash popups, camera shake.
 - `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.
 - `js/ui.js`: garage screens (upgrades, cars and paint shop, boosts, goals, the arena picker under the best jump), HUD and touch controls, countdown, results.
 - `js/audio.js`: all sound, synthesised with Web Audio (engine, crashes, music; sleigh bells in the snow).
-- `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, signs, banner, snow fence).
+- `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, signs, banner, snow fence, the sponsor sticker sheet with each car's racing number).
 - `js/data.js`: tuning: upgrades and prices, cars, paints, boosts, arenas (where each unlocks, tyre grip and ground friction: the snow is icy), prop values, cash rates, save format.
 - `vendor/`: three.js (rendering) and Rapier (physics), bundled locally. Licences in `vendor/README.md`.
 - `icons/` and `manifest.webmanifest`: the app icon, favicon, and the details phones use when the game is added to the home screen.

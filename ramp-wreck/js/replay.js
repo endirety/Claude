@@ -12,7 +12,7 @@ const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const win = (t, a, b, e) => smooth((t - a + e) / e) * (1 - smooth((t - b) / e));
 const STEP = 1 / 65; // game seconds between samples
 const MAX = 4000; // samples kept: about a minute
-const CW = 14; // numbers per car sample before the wheels: position, rotation, boost, engine sound, roof rocket
+const CW = 15; // numbers per car sample before the wheels: position, rotation, boost, engine sound, roof rocket, wings
 const FX_NAMES = ['smoke', 'dust', 'fire', 'sparks', 'flame', 'trail', 'skid', 'explosion', 'confetti', 'shard', 'shatter', 'splinters', 'shake', 'rocketTrail', 'snowBurst', 'giftBurst'];
 const SND_NAMES = ['impact', 'glass', 'boom', 'wood', 'thud', 'part', 'swoosh', 'ring', 'pin', 'strike', 'cheer', 'target', 'rocket', 'kaboom', 'boing', 'poof', 'gift'];
 const HIDE = new THREE.Matrix4().compose(new THREE.Vector3(0, -50, 0), new THREE.Quaternion(), new THREE.Vector3(0, 0, 0));
@@ -88,6 +88,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     a[o + 7] = car.boosting ? 1 : 0;
     a[o + 8] = eng[0] ? 1 : 0; a[o + 9] = eng[1]; a[o + 10] = eng[2]; a[o + 11] = eng[3]; a[o + 12] = eng[5];
     a[o + 13] = car.rocketT > 0 ? 1 : 0;
+    a[o + 14] = car.wingK;
     car.wheels.forEach((w, k) => { a[o + CW + 2 * k] = w.l; a[o + CW + 2 * k + 1] = w.spin; });
     // loose parts, dummy pieces and props that start moving get a track from now on
     while (R.nDeb < car.debris.length) R.tracks.push({ ref: car.debris[R.nDeb++].obj, kind: 'deb', start: i, b: new Buf(8) });
@@ -168,7 +169,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     P = {
       clock: t0, t0, tL, tI, tE, rate, rateNow: 1, shots, si: -1, shot: null, i: idxAt(t0), ei: 0, snap: true,
       cam: { pos: new THREE.Vector3(), look: new THREE.Vector3(), off: new THREE.Vector3(), fov: 45 },
-      saved: { wheels: car.wheels.map(w => [w.l, w.ang, w.spin]), boost: car.boosting },
+      saved: { wheels: car.wheels.map(w => [w.l, w.ang, w.spin]), boost: car.boosting, wing: car.wingK },
     };
     applyEvents(t0, true); // whatever happened before the start (nothing to see yet)
     return true;
@@ -199,6 +200,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     car.boosting = a[o + 7] > 0.5;
     car.flames(car.boosting, a[o + 13] > 0.5);
     car.wobble(dts);
+    if (car.mods) car.mods.setWing(lerp(a[o + 14], a[o1 + 14], f));
     car.wheels.forEach((w, k) => {
       if (w.off) return;
       w.l = lerp(a[o + CW + 2 * k], a[o1 + CW + 2 * k], f); w.spin = a[o + CW + 2 * k + 1];
@@ -316,6 +318,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     const car = R.car;
     car.wheels.forEach((w, k) => { [w.l, w.ang, w.spin] = P.saved.wheels[k]; });
     car.boosting = P.saved.boost;
+    if (car.mods) car.mods.setWing(P.saved.wing);
     car.wob.t = 9; car.root.scale.set(1, 1, 1); // no squash left over from a bounce cut short
     for (const d of car.ragdoll) d.obj.visible = true;
     car.sync(0);

@@ -182,3 +182,88 @@ export const plate = () => make(256, 72, (g, w, h) => {
   g.fillStyle = '#ffd23f'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('RW', 17, h / 2 + 5);
   g.fillStyle = '#1b1c20'; g.font = 'bold 46px sans-serif'; g.fillText('WRECK', 34 + (w - 34) / 2, h / 2 + 16);
 });
+
+// Sponsor stickers for the cars (made-up brands), all in one atlas: [x, y, w, h] in pixels, 1024 square.
+// The roof roundels carry each car's racing number.
+export const CAR_NUMBERS = { hatch: 13, pickup: 42, muscle: 8, van: 27, monster: 99, comet: 1 };
+export const STICKERS = {
+  crashco: [0, 0, 512, 256], bolt: [512, 0, 512, 256],
+  nitro: [0, 256, 256, 128], dentz: [256, 256, 256, 128], smash: [512, 256, 256, 128], king: [768, 256, 256, 128],
+  checker: [0, 384, 832, 64], // 16 repeats of a two-square pattern, so it tiles
+};
+Object.keys(CAR_NUMBERS).forEach((id, i) => { STICKERS['n_' + id] = [i * 170, 448, 170, 170]; });
+let stickerTex = null;
+export function stickerAtlas() {
+  if (stickerTex) return stickerTex;
+  const LF = px => `${px}px "Lilita One", Impact, sans-serif`, BF = px => `800 ${px}px Barlow, Arial, sans-serif`;
+  const path = (g, x, y, w, h, r) => { // a rounded rectangle (roundRect is missing on older phones)
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  };
+  // text centred on (x, y), shrunk to fit maxW, with an optional outline drawn under the fill
+  const text = (g, s, x, y, font, px, maxW, fill, stroke = null, lw = 0) => {
+    g.font = font(px); const k = Math.min(1, maxW / g.measureText(s).width); g.font = font(px * k);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.strokeText(s, x, y); }
+    g.fillStyle = fill; g.fillText(s, x, y);
+  };
+  const cell = (g, k, draw) => { const [x, y, w, h] = STICKERS[k]; g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); draw(w, h); g.restore(); };
+  stickerTex = make(1024, 1024, g => {
+    g.clearRect(0, 0, 1024, 1024);
+    cell(g, 'crashco', (w, h) => { // a slanted red badge
+      g.translate(w / 2, h / 2); g.transform(1, 0, -0.22, 1, 0, 0);
+      path(g, -212, -92, 424, 184, 28); g.fillStyle = '#121214'; g.fill();
+      path(g, -200, -80, 400, 160, 20); g.fillStyle = '#e3241b'; g.fill();
+      g.save(); g.clip(); g.fillStyle = '#ffd21f'; g.fillRect(-210, 34, 420, 60); g.restore();
+      path(g, -188, -68, 376, 136, 13); g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke();
+      text(g, 'CRASHCO', 0, -20, LF, 104, 330, '#fff', '#121214', 14);
+      text(g, 'CRASH TESTED', 0, 52, BF, 27, 300, '#121214');
+    });
+    cell(g, 'bolt', (w, h) => { // an oil-can oval with a lightning bolt
+      const cx = w / 2, cy = h / 2;
+      for (const [rx, ry, c] of [[238, 112, '#121214'], [230, 104, '#ffc21a'], [218, 92, '#fff'], [208, 82, '#16307a']]) { g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+      g.beginPath(); // the bolt
+      [[150, 38], [96, 136], [132, 136], [104, 218], [182, 106], [144, 106], [178, 38]].forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+      g.closePath(); g.fillStyle = '#ffd21f'; g.fill(); g.strokeStyle = '#121214'; g.lineWidth = 6; g.lineJoin = 'round'; g.stroke();
+      text(g, 'BOLT', 300, 108, LF, 112, 210, '#fff', '#0b1840', 10);
+      text(g, 'MOTOR OIL', 300, 172, BF, 30, 190, '#ffd21f');
+    });
+    cell(g, 'nitro', (w, h) => {
+      g.translate(w / 2, h / 2); g.transform(1, 0, -0.2, 1, 0, 0);
+      path(g, -112, -44, 224, 88, 16); g.fillStyle = '#0d0f14'; g.fill(); g.strokeStyle = '#19b4ff'; g.lineWidth = 7; g.stroke();
+      text(g, 'NITRO', -24, 2, LF, 56, 140, '#fff', '#19b4ff', 6);
+      text(g, 'X', 70, 2, LF, 84, 60, '#9cff2e', '#0d0f14', 8);
+    });
+    cell(g, 'dentz', (w, h) => {
+      path(g, 12, 18, 232, 92, 14); g.fillStyle = '#ffd21f'; g.fill();
+      g.save(); g.clip(); g.fillStyle = '#121214'; g.fillRect(0, 84, w, 40); g.restore();
+      path(g, 12, 18, 232, 92, 14); g.strokeStyle = '#121214'; g.lineWidth = 7; g.stroke();
+      text(g, 'DENTZ', w / 2, 52, LF, 60, 200, '#121214');
+      text(g, 'T Y R E S', w / 2, 97, BF, 19, 180, '#fff');
+    });
+    cell(g, 'smash', (w, h) => { // a cartoon burst
+      const burst = (rx, ry, k) => { g.beginPath(); for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, r = i % 2 ? k : 1; g.lineTo(w / 2 + Math.cos(a) * rx * r, h / 2 + Math.sin(a) * ry * r); } g.closePath(); };
+      burst(122, 60, 0.72); g.fillStyle = '#121214'; g.fill();
+      burst(114, 53, 0.72); g.fillStyle = '#ff6a12'; g.fill();
+      burst(92, 41, 0.75); g.fillStyle = '#ffd21f'; g.fill();
+      text(g, 'SMASH!', w / 2, h / 2 + 2, LF, 54, 160, '#fff', '#121214', 9);
+    });
+    cell(g, 'king', (w, h) => {
+      path(g, 10, 24, 236, 80, 40); g.fillStyle = '#121214'; g.fill(); g.strokeStyle = '#ffc43d'; g.lineWidth = 6; g.stroke();
+      g.beginPath(); [[30, 86], [30, 46], [46, 62], [58, 40], [70, 62], [86, 46], [86, 86]].forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+      g.fillStyle = '#ffc43d'; g.fill();
+      text(g, 'RAMP KING', 162, 66, LF, 40, 140, '#ffc43d');
+    });
+    cell(g, 'checker', (w, h) => { // two rows of squares between red lines
+      g.fillStyle = '#e3241b'; g.fillRect(0, 2, w, 5); g.fillRect(0, h - 7, w, 5);
+      for (let i = 0; i < w / 26; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#121214' : '#fbfbf6'; g.fillRect(i * 26, 6 + j * 26, 26, 26); }
+    });
+    for (const id in CAR_NUMBERS) cell(g, 'n_' + id, (w, h) => { // racing roundel
+      g.beginPath(); g.arc(w / 2, h / 2, 80, 0, Math.PI * 2); g.fillStyle = '#121214'; g.fill();
+      g.beginPath(); g.arc(w / 2, h / 2, 71, 0, Math.PI * 2); g.fillStyle = '#fbfbf6'; g.fill();
+      text(g, String(CAR_NUMBERS[id]), w / 2, h / 2 + 5, LF, 104, 112, '#121214');
+    });
+  });
+  stickerTex.wrapS = stickerTex.wrapT = THREE.ClampToEdgeWrapping;
+  return stickerTex;
+}
