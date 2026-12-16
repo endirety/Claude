@@ -22,6 +22,7 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/textures.js`: canvas-drawn textures (sand, wood, signs, banner).
 - `js/data.js`: tuning: upgrades and prices, cars, paints, prop values, cash rates, save format.
 - `vendor/`: three.js (rendering) and Rapier (physics), bundled locally. Licences in `vendor/README.md`.
+- `icons/` and `manifest.webmanifest`: the app icon, favicon, and the details phones use when the game is added to the home screen.
 - `fonts/`: the Lilita One and Barlow fonts, served with the game (SIL Open Font License, texts alongside).
 
 ## Running
