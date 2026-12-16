@@ -4,6 +4,7 @@ import * as TX from './textures.js';
 import { rampSpec } from './data.js';
 import { rng, barMatrix, jitter, merge, tint } from './geo.js';
 import { createStands, standsFree } from './stands.js';
+import { buildCity } from './city.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
 export const GR = { GROUND: 1, CAR: 2, PROP: 4, DEBRIS: 8, DUMMY: 16 };
@@ -182,7 +183,22 @@ const TIME_SNOW = {
   night: { sun: [0.5, 0.62, -0.6], sunCol: '#b8ccff', sunI: 1.7, top: '#020813', mid: '#0a1a3c', hor: '#284572', gnd: '#18243c', disk: '#e8f0ff', halo: 0.35, cloud: [0.03, 0.04, 0.07], stars: 1,
     hemiSky: '#5a7bc4', hemiGnd: '#33415c', hemiI: 0.72, fog: '#0e1b36', fogNear: 170, fogFar: 1800, env: 0.34, exp: 1.12, lamps: 1, boards: 0.9, flake: [0.7, 0.78, 0.95], flakeA: 0.85 },
 };
-const TIMESETS = { desert: TIME, snow: TIME_SNOW };
+// the city: a smoggy blue noon, a pink sunset with the neon coming on, and a night of neon, lit windows and wet streets.
+// win: lit windows; neon: sign brightness; lampGlow, pool: street lamps and the light on the ground; board: lit billboards;
+// ring, ringLit: the city in the reflections, its outline colour and its lights
+const TIME_CITY = {
+  day: { sun: [0.4, 0.6, -0.7], sunCol: '#fff2e2', sunI: 2.7, top: '#2f66c2', mid: '#86b3e3', hor: '#d9e3ec', gnd: '#8f949c', disk: '#fff6e6', halo: 1, cloud: [0.96, 0.96, 0.97], stars: 0,
+    hemiSky: '#d6e4ff', hemiGnd: '#8a8f98', hemiI: 0.95, fog: '#c9d4df', fogNear: 300, fogFar: 2600, env: 0.7, exp: 1.0, lamps: 0, boards: 0,
+    win: 0, dark: 1, neon: 0.9, lampGlow: 0.35, pool: 0, board: 0.05, ring: '#9aa8b8', ringLit: 0 },
+  dusk: { sun: [0.5, 0.13, 0.86], sunCol: '#ffa878', sunI: 3.0, top: '#1d2266', mid: '#b4527e', hor: '#ff9a6a', gnd: '#5a4050', disk: '#ffcf9a', halo: 1.3, cloud: [0.92, 0.42, 0.44], stars: 0,
+    hemiSky: '#e2a2b8', hemiGnd: '#4a3346', hemiI: 0.58, fog: '#a8637a', fogNear: 380, fogFar: 3000, env: 0.55, exp: 1.0, lamps: 0.55, boards: 0.4,
+    win: 0.6, dark: 0.85, neon: 1.8, lampGlow: 2.2, pool: 0.25, board: 0.3, ring: '#3a2a3e', ringLit: 0.6 },
+  night: { sun: [0.5, 0.62, -0.6], sunCol: '#a9b8ff', sunI: 1.25, top: '#04050d', mid: '#120f2c', hor: '#45305e', gnd: '#15111e', disk: '#e6ecff', halo: 0.3, cloud: [0.11, 0.07, 0.14], stars: 0.35,
+    hemiSky: '#3c4a8a', hemiGnd: '#3a2440', hemiI: 0.72, fog: '#1a1430', fogNear: 160, fogFar: 2000, env: 0.5, exp: 1.15, lamps: 1, boards: 0.9,
+    win: 1.0, dark: 0.5, neon: 2.8, lampGlow: 4.0, pool: 0.45, board: 0.6, ring: '#0c0d16', ringLit: 1.0 },
+};
+
+const TIMESETS = { desert: TIME, snow: TIME_SNOW, city: TIME_CITY };
 
 export function createWorld(renderer, opt = {}) {
   const mobile = !!opt.mobile;
@@ -445,17 +461,19 @@ export function createWorld(renderer, opt = {}) {
     place(drifts, 240, 0.6, 2.4, 420, 0.12, ['#ffffff', '#eef3f9', '#e3eaf3']);
   }
 
-  let arenaGroup = null;
+  let arenaGroup = null, city = null;
   function buildArena(id) {
     if (arenaGroup) {
       scene.remove(arenaGroup);
       arenaGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); if (o.isInstancedMesh) o.dispose(); });
     }
+    if (city) { city.dispose(); city = null; }
     arenaGroup = new THREE.Group(); scene.add(arenaGroup);
-    if (id === 'snow') snowy(arenaGroup); else desert(arenaGroup);
-    const sm = strip.material;
-    sm.map = id === 'snow' ? arenaTex('pack', TX.snowpack) : arenaTex('dirt', TX.dirt);
-    sm.roughness = id === 'snow' ? 0.38 : 1; sm.envMapIntensity = id === 'snow' ? 1 : 0.5; sm.needsUpdate = true;
+    if (id === 'snow') snowy(arenaGroup);
+    else if (id === 'city') city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES });
+    else desert(arenaGroup);
+    const sm = strip.material, SURF = { snow: ['pack', TX.snowpack, 0.38, 1], city: ['road', TX.road, 0.45, 1.1] }[id] || ['dirt', TX.dirt, 1, 0.5];
+    sm.map = arenaTex(SURF[0], SURF[1]); sm.roughness = SURF[2]; sm.envMapIntensity = SURF[3]; sm.needsUpdate = true;
     // white paint vanishes on snow: blue lines and red numbers there, like an ice rink
     fieldMats.line.color.set(id === 'snow' ? '#2a66d9' : '#ffffff'); fieldMats.line.opacity = id === 'snow' ? 0.8 : 0.72;
     fieldMats.num.color.set(id === 'snow' ? '#d8283a' : '#ffffff');
@@ -691,6 +709,7 @@ export function createWorld(renderer, opt = {}) {
       stands.update(dt);
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
+      if (city) city.update(dt);
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);
       sun.target.position.copy(focus); sun.target.updateMatrixWorld();
       if (snowfall.visible) {
@@ -716,8 +735,10 @@ export function createWorld(renderer, opt = {}) {
       stands.setBoards(T.boards);
       bulbMat.color.setScalar(T.lamps > 0.5 ? 2.4 : T.lamps > 0 ? 1.5 : 1); starMat.emissiveIntensity = T.lamps > 0.5 ? 3.2 : T.lamps > 0 ? 1.6 : 0.7;
       if (T.flake) { const u = snowfall.material.uniforms; u.uCol.value.setRGB(T.flake[0], T.flake[1], T.flake[2]); u.uOp.value = T.flakeA; }
+      if (city) city.setTime(T);
       bakeEnv();
-      W.time = TIME[name] ? name : 'day';
+      W.time = TIME[name] ? name : 'day'; W.timeT = T;
+      if (W.onTime) W.onTime(T);
     },
   };
   W.arena = TIMESETS[opt.arena] ? opt.arena : 'desert'; W.groundFriction = opt.friction || 0.85;

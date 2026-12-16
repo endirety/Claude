@@ -7,10 +7,11 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 
 - `index.html`: page layout and all CSS (garage, HUD, results, loading screen).
 - `js/main.js`: start-up, game states, camera, physics stepping, scoring and saving.
-- `js/world.js`: sky, lighting and time of day (noon, sunset, night), the two arenas (Desert Canyon: mesas, cactus and sand; Frosty Peaks: snowy peaks, pine groves, snow fences, falling snow and string lights on the ramp), ramp tower (rebuilt per ramp level), floodlights, garage pit.
+- `js/world.js`: sky, lighting and time of day (noon, sunset, night, each with its own colours per arena), the three arenas (Desert Canyon: mesas, cactus and sand; Frosty Peaks: snowy peaks, pine groves, snow fences, falling snow and string lights on the ramp; Neon City: see `city.js`), ramp tower (rebuilt per ramp level), floodlights, garage pit.
+- `js/city.js`: Neon City: blocks of buildings down both sides of the landing boulevard (offices, glass towers, brick and art-deco blocks, drawn by one shader with lit windows, shops and setbacks), a glass spire at the far end, a distant skyline, neon signs and roof lines, rooftop billboards with blinking aerial lights, street lamps, jersey barriers, wet-road puddles that mirror the lights, and reflections of the city in the car's paint.
 - `js/stands.js`: grandstands along the landing strip with a crowd that cheers big moments.
 - `js/car.js`: procedural 3D cars, paint finishes (gloss, matte, metal flake, chrome, colour shift), suspension, air control, dents, parts that fly off, crash-test dummy.
-- `js/props.js`: things to smash on the landing field (crates, barrels, explosive barrels, tyres, cones, junk cars, giant bowling pins; in the snow, gift boxes and snowmen that burst into powder), and the garage dressing for each arena (a Christmas tree and presents in the snow).
+- `js/props.js`: things to smash on the landing field (crates, barrels, explosive barrels, tyres, cones, junk cars, giant bowling pins; in the snow, gift boxes and snowmen that burst into powder; in the city, cardboard boxes, yellow taxis and pins with glowing neon bands), and the garage dressing for each arena (a Christmas tree and presents in the snow, a parked taxi in the city).
 - `js/rings.js`: stunt rings placed along each car's flight path; flying through one gives cash and a speed kick, and the last one is a harder gold ring.
 - `js/target.js`: the painted landing target (red and cream rings, a glowing arrow above it); touching down on it pays a bonus, and the yellow centre pays a bigger BULLSEYE bonus.
 - `js/boosts.js`: one-run power-ups bought in the garage's Boosts tab, and the props they put on the car: a roof rocket that fires at the lip, TNT that goes off at the first big hit, bouncy tyres that spring the car back up, and a lucky horseshoe for ×1.5 cash.
@@ -20,8 +21,8 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/fx.js`: particles (dust, smoke, fire, sparks, nitro), tyre marks, confetti, glass and wood shards, cash popups, camera shake.
 - `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.
 - `js/ui.js`: garage screens (upgrades, cars and paint shop, boosts, goals, the arena picker under the best jump), HUD and touch controls, countdown, results.
-- `js/audio.js`: all sound, synthesised with Web Audio (engine, crashes, music; sleigh bells in the snow).
-- `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, signs, banner, snow fence, the sponsor sticker sheet with each car's racing number).
+- `js/audio.js`: all sound, synthesised with Web Audio (engine, crashes, music; sleigh bells in the snow, a synth arpeggio and claps in the city).
+- `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, signs, banner, snow fence, the sponsor sticker sheet with each car's racing number; for the city: asphalt, road markings, barriers, cardboard, the neon sign sheet, billboards and the skyline seen in reflections).
 - `js/data.js`: tuning: upgrades and prices, cars, paints, boosts, arenas (where each unlocks, tyre grip and ground friction: the snow is icy), prop values, cash rates, save format.
 - `vendor/`: three.js (rendering) and Rapier (physics), bundled locally. Licences in `vendor/README.md`.
 - `icons/` and `manifest.webmanifest`: the app icon, favicon, and the details phones use when the game is added to the home screen.
@@ -35,7 +36,7 @@ It is deployed from this branch to Cloudflare Pages, with `ramp-wreck` as the ou
 
 Progress is saved in the browser's localStorage.
 
-Arenas: the game starts in Desert Canyon. Frosty Peaks opens when the best jump reaches 120 m; the results card says so and a NEW badge appears on the arena button in the garage. Tap that button (it shows the arena's name) to switch.
+Arenas: the game starts in Desert Canyon. Frosty Peaks opens when the best jump reaches 120 m and Neon City at 250 m; the results card says so and a NEW badge appears on the arena button in the garage. Tap that button (it shows the arena's name) to switch. Each arena remembers its own time of day (the sun/moon button); Neon City starts at night.
 
 Testing switches in the address: `?nobloom` turns the glow off, `?bloom` keeps it on even when the device is slow.
 

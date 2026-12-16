@@ -98,9 +98,69 @@ function swatchBg(p, stock) {
 
 // the picture on each arena's card: sky, the skyline, the ground, a ramp, and the arena's own touches
 const artCache = {};
+// Neon City at night: a moon over the skyline, lit windows, neon signs glowing in the wet street, the ramp and a cab
+function cityArt(g) {
+  const W = 600, H = 240, hz = 148; let seed = 11; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#05060f'); sky.addColorStop(0.55, '#181036'); sky.addColorStop(1, '#62306c');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff'; for (let i = 0; i < 46; i++) { g.globalAlpha = 0.25 + R() * 0.55; g.fillRect(R() * W, R() * hz * 0.55, 1.3, 1.3); }
+  g.globalAlpha = 1;
+  const mg = g.createRadialGradient(498, 42, 0, 498, 42, 60); mg.addColorStop(0, 'rgba(220,225,255,.35)'); mg.addColorStop(1, 'rgba(220,225,255,0)');
+  g.fillStyle = mg; g.fillRect(420, 0, 160, 110);
+  g.fillStyle = '#eef1ff'; g.beginPath(); g.arc(498, 42, 15, 0, 7); g.fill();
+  g.fillStyle = '#0c0a20'; g.beginPath(); g.arc(506, 37, 13.5, 0, 7); g.fill();
+  const glowText = (t, x, y, px, col, vertical = false) => {
+    g.save(); g.font = `${px}px "Lilita One", Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = col; g.fillStyle = col;
+    const draw = () => { if (vertical) [...t].forEach((ch, i) => g.fillText(ch, x, y + i * px * 0.92)); else g.fillText(t, x, y); };
+    g.shadowBlur = 18; draw(); g.shadowBlur = 6; draw(); g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `${px * 0.96}px "Lilita One", Impact, sans-serif`; draw();
+    g.restore();
+  };
+  // the skyline: far towers in haze, then the near blocks, all with lit windows
+  for (const [col, h0, h1, wmin, lit, a] of [['#231a40', 40, 104, 16, 0.25, 0.45], ['#100d1d', 34, 120, 30, 0.42, 1]]) {
+    let x = -16;
+    while (x < W) {
+      const w = wmin + R() * 40, h = h0 + R() * (h1 - h0);
+      g.fillStyle = col; g.fillRect(x, hz - h, w, h);
+      if (R() < 0.25) g.fillRect(x + w / 2 - 1, hz - h - 14, 2, 14);
+      for (let wy = hz - h + 6; wy < hz - 6; wy += 7) for (let wx = x + 4; wx < x + w - 4; wx += 6) if (R() < lit) { g.globalAlpha = a * (0.5 + R() * 0.5); g.fillStyle = R() < 0.8 ? '#ffc27a' : '#a9d4ff'; g.fillRect(wx, wy, 2.5, 3.5); }
+      g.globalAlpha = 1; x += w + R() * 5;
+    }
+  }
+  // the street: wet asphalt, with the neon running down it in streaks
+  const gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, '#221b33'); gr.addColorStop(1, '#0d0b14');
+  g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+  const SIGNS = [[86, '#29e6ff', 'HOTEL', 17, true, 54], [520, '#ff3d8b', 'BAR', 19, true, 70], [300, '#ffe23a', 'NOODLES', 20, false, 108], [176, '#b45cff', 'ARCADE', 15, false, 116], [430, '#3dff7a', '24H', 16, false, 112]];
+  for (const [x, col] of SIGNS) { const st = g.createLinearGradient(0, hz, 0, H); st.addColorStop(0, col + '88'); st.addColorStop(1, col + '00'); g.fillStyle = st; g.fillRect(x - 9, hz + 2, 18, H - hz); }
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.moveTo(268, hz); g.lineTo(332, hz); g.lineTo(520, H); g.lineTo(80, H); g.fill();
+  g.strokeStyle = '#f2b81c'; g.lineWidth = 2; g.beginPath(); g.moveTo(298, hz); g.lineTo(292, H); g.moveTo(302, hz); g.lineTo(308, H); g.stroke();
+  g.strokeStyle = 'rgba(240,240,235,.8)'; g.setLineDash([10, 12]); g.lineWidth = 2;
+  for (const [a, b] of [[285, 200], [315, 400]]) { g.beginPath(); g.moveTo(a, hz); g.lineTo(b, H); g.stroke(); }
+  g.setLineDash([]);
+  for (const [x, col, t, px, v, y] of SIGNS) glowText(t, x, y, px, col, v);
+  // street lamps with warm halos
+  for (const [x, y, k] of [[40, 214, 1], [140, 178, 0.7], [470, 178, 0.7], [565, 214, 1]]) {
+    g.fillStyle = '#1b1a22'; g.fillRect(x - 1.5 * k, y - 70 * k, 3 * k, 70 * k);
+    const hg = g.createRadialGradient(x, y - 70 * k, 0, x, y - 70 * k, 26 * k); hg.addColorStop(0, 'rgba(255,200,120,.9)'); hg.addColorStop(1, 'rgba(255,170,90,0)');
+    g.fillStyle = hg; g.fillRect(x - 30 * k, y - 100 * k, 60 * k, 60 * k);
+    const pg = g.createRadialGradient(x, y, 0, x, y, 40 * k); pg.addColorStop(0, 'rgba(255,180,100,.35)'); pg.addColorStop(1, 'rgba(255,180,100,0)');
+    g.fillStyle = pg; g.beginPath(); g.ellipse(x, y, 40 * k, 9 * k, 0, 0, 7); g.fill();
+  }
+  // the ramp, and a yellow cab waiting on the strip
+  g.fillStyle = '#2a2c34'; g.beginPath(); g.moveTo(40, 214); g.lineTo(178, 214); g.quadraticCurveTo(205, 207, 222, 178); g.lineTo(222, 214); g.lineTo(240, 214); g.lineTo(240, 224); g.lineTo(40, 224); g.fill();
+  g.fillStyle = '#ffcc1f'; g.beginPath(); g.moveTo(214, 188); g.lineTo(222, 178); g.lineTo(222, 188); g.fill();
+  g.fillStyle = 'rgba(255,61,139,.85)'; g.fillRect(40, 214, 200, 2);
+  const tx = 392, ty = 196;
+  g.fillStyle = '#f7c21b'; g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx + 56, ty); g.lineTo(tx + 58, ty - 9); g.lineTo(tx + 44, ty - 11); g.lineTo(tx + 36, ty - 20); g.lineTo(tx + 14, ty - 20); g.lineTo(tx + 8, ty - 11); g.lineTo(tx - 2, ty - 9); g.closePath(); g.fill();
+  g.fillStyle = '#16151c'; g.fillRect(tx + 1, ty - 6, 56, 3); g.fillRect(tx + 16, ty - 18, 9, 6); g.fillRect(tx + 27, ty - 18, 8, 6);
+  g.fillStyle = '#fff3c8'; g.fillRect(tx + 20, ty - 24, 12, 4);
+  g.fillStyle = '#111'; for (const wx of [tx + 11, tx + 45]) { g.beginPath(); g.arc(wx, ty + 1, 5, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(255,240,180,.9)'; g.fillRect(tx - 2, ty - 8, 3, 3);
+}
 function arenaArt(id) {
   if (artCache[id]) return artCache[id];
   const c = document.createElement('canvas'); c.width = 600; c.height = 240; const g = c.getContext('2d');
+  if (id === 'city') { cityArt(g); return (artCache[id] = c.toDataURL('image/jpeg', 0.88)); }
   let seed = id === 'snow' ? 7 : 3; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const snow = id === 'snow', W = 600, H = 240, hz = 160;
   const sky = g.createLinearGradient(0, 0, 0, hz);

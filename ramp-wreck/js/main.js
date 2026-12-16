@@ -1,11 +1,11 @@
 // Ramp Wreck: start-up, game states, camera, physics stepping, scoring and saving.
 import * as THREE from '../vendor/three.min.js';
 import RAPIER from '../vendor/rapier.mjs';
-import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen } from './data.js';
+import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen, arenaTime } from './data.js';
 import { setAniso } from './textures.js';
 import * as SND from './audio.js';
 import { createWorld, PIT, PIT_TOP } from './world.js';
-import { Props, pitDecor, propAssets } from './props.js';
+import { Props, pitDecor, propAssets, propGlow } from './props.js';
 import { Car } from './car.js';
 import { FX, GOLD } from './fx.js';
 import { createUI } from './ui.js';
@@ -58,7 +58,7 @@ const H = {
     if (busy || state !== 'garage') return;
     busy = true;
     const order = ['day', 'dusk', 'night'];
-    S.time = order[(order.indexOf(S.time) + 1) % order.length]; writeSave(S);
+    S.time = order[(order.indexOf(S.time) + 1) % order.length]; S.times[S.arena] = S.time; writeSave(S);
     SND.play.swoosh(); ui.render(S);
     ui.fade(true); await sleep(230);
     W.setTime(S.time); target.setTime(S.time);
@@ -129,7 +129,7 @@ const H = {
     const a = arenaById(id);
     if (busy || state !== 'garage' || a.id !== id) return false;
     if (!arenaOpen(a, S.best)) { SND.play.deny(); return false; }
-    S.arena = id; writeSave(S);
+    S.times[S.arena] = S.time; S.arena = id; S.time = arenaTime(S, id); writeSave(S);
     switchArena(id);
     return true;
   },
@@ -182,7 +182,7 @@ async function switchArena(id) {
 // the arena's world, props, garage dressing, dust and music
 function applyArena(id) {
   const a = arenaById(id);
-  W.setArena(a.id, a.ground);
+  W.time = S.time; W.setArena(a.id, a.ground); target.setTime(S.time); ui.render(S);
   props.dispose(); props = new Props(W.scene, a.id);
   if (decor) {
     W.pit.remove(decor);
@@ -194,7 +194,7 @@ function applyArena(id) {
     });
   }
   decor = pitDecor(W.pit, a.id, W.xmas);
-  fx.setGround(a.id); SND.setBells(a.id === 'snow');
+  fx.setGround(a.id); SND.setFlavor(a.id);
 }
 
 const paintOf = id => (S.paint && S.paint[id]) || 'stock';
@@ -937,7 +937,7 @@ async function start(hot) {
     await Promise.race([Promise.all(['64px "Lilita One"', '700 16px Barlow', '800 16px Barlow', '600 16px Barlow'].map(f => document.fonts.load(f))), sleep(3500)]).catch(() => {});
     ui.loading(0.3, 'Starting the physics engine…');
     await RAPIER.init();
-    ui.loading(0.55, S.arena === 'snow' ? 'Building Frosty Peaks…' : 'Building the desert…');
+    ui.loading(0.55, { snow: 'Building Frosty Peaks…', city: 'Lighting up Neon City…' }[S.arena] || 'Building the desert…');
     await sleep(30);
     const canvas = document.getElementById('cv');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -952,13 +952,14 @@ async function start(hot) {
     addEventListener('resize', resize);
     W = createWorld(renderer, { mobile, arena: S.arena, friction: arenaById(S.arena).ground });
     W.buildTrack(S.up.ramp);
-    if (S.time !== 'day') W.setTime(S.time);
+    W.onTime = T => propGlow(T.neon || 1);
+    if (S.time !== 'day') W.setTime(S.time); else W.onTime(W.timeT);
     ui.loading(0.8, 'Placing the crates…');
     await sleep(20);
     props = new Props(W.scene, S.arena);
     decor = pitDecor(W.pit, S.arena, W.xmas);
     fx = new FX(W.scene, (z, x) => W.heightAt(z, x)); fx.setGround(S.arena);
-    SND.setBells(S.arena === 'snow');
+    SND.setFlavor(S.arena);
     rings = createRings(W.scene);
     target = createTarget(W.scene, (z, x) => W.heightAt(z, x)); target.setTime(S.time);
     photo = createPhoto();

@@ -7,7 +7,8 @@ import { GR, groups } from './world.js';
 import { junkCarGeo, paintShader } from './car.js';
 
 // where everything stands: clusters that get further apart down the field
-// in the snow, crates are wrapped presents and the bowling pins are snowmen
+// in the snow, crates are wrapped presents and the bowling pins are snowmen; in the city (see SKIN below) the crates
+// are cardboard boxes, the junk cars are taxis and the pins glow
 const SWAP = { snow: { crate: 'gift', pin: 'snowman' } };
 export function propLayout(arena = 'desert') {
   const r = rng(77), out = [], sw = SWAP[arena] || {};
@@ -69,6 +70,17 @@ function pinGeo() {
   for (let i = 0; i < p.count; i++) { const c = red(p.getY(i) + 0.95) ? rc : w; col.set([c.r, c.g, c.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
+}
+// a taxi: the junk car with a lit sign on the roof (the paint shader adds the black band down the sides)
+function taxiGeo() {
+  const g = junkCarGeo(5); g.computeBoundingBox();
+  const bb = g.boundingBox, top = bb.max.y, sign = [];
+  sign.push(tint(new THREE.BoxGeometry(0.62, 0.2, 0.26).translate(0, top + 0.1, -0.15), 0xfff3c8));
+  sign.push(tint(new THREE.BoxGeometry(0.5, 0.04, 0.2).translate(0, top + 0.005, -0.15), 0x222226));
+  const out = merge([g, ...sign]), n = out.attributes.position.count, rest = new Float32Array(n * 3);
+  rest.set(g.attributes.aRest.array); // the sign keeps a rest position of zero: no band, no rust on it
+  out.setAttribute('aRest', new THREE.BufferAttribute(rest, 3));
+  return out;
 }
 // parts that keep their own colour on an instanced prop (the instance colour tints the rest)
 function own(geo, on = 1) { const g = geo.index ? geo.toNonIndexed() : geo; g.setAttribute('aOwn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(on), 1)); return g; }
@@ -141,13 +153,29 @@ export function propAssets() {
       gift: ownColour(new THREE.MeshStandardMaterial({ map: wrap(), vertexColors: true, roughness: 0.42, metalness: 0.05 })),
       snowman: ownColour(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, envMapIntensity: 0.8 })),
       junk: paintShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.35 }), { rust: 0.38, rustCol: 0xd8823f, rustScale: 1.6, W: 1.8, H: 0.62 }),
+      // the city's skins (SKIN): kraft boxes, yellow cabs, and pins whose red bands glow
+      crate_city: new THREE.MeshStandardMaterial({ map: TX.cardboard(), roughness: 0.92 }),
+      junk_city: paintShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }), { rust: 0.1, rustCol: 0xa0602f, rustScale: 1.6, W: 1.8, H: 0.62, band: 0x18181c, bandY: [0.02, 0.11] }),
+      pin_city: glowBands(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, envMapIntensity: 1.2, emissive: 0xff2a7a, emissiveIntensity: 1.6 })),
     },
   };
+  assets.geo.junk_city = taxiGeo();
   return assets;
 }
+// only the coloured bands of a pin glow (white has a high green channel, the red bands almost none)
+function glowBands(mat) {
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= smoothstep(0.5, 0.1, vColor.g);'); };
+  mat.customProgramCacheKey = () => 'glow-bands';
+  return mat;
+}
+// how bright the glowing props are: follows the time of day
+export function propGlow(k) { propAssets().mat.pin_city.emissiveIntensity = 0.6 + k * 0.5; }
+const SKIN = { city: { crate: 1, junk: 1, pin: 1 } };
+const skinned = (A, kind, t, arena) => (SKIN[arena] && SKIN[arena][t] && A[kind][t + '_' + arena]) || A[kind][t];
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _z = new THREE.Vector3(0, 0, 0), _y = new THREE.Vector3(0, 1, 0);
 const RUST = ['#46657a', '#6e5f42', '#4b6847', '#8a3a2c', '#5f5a52', '#7d6f52', '#3d4b6b'];
+const TAXI = ['#f7c21b', '#f2b90f', '#ffcc29', '#f5bd12', '#efb20c'];
 export const PAPER = ['#d8202c', '#1f9a4c', '#2a63d6', '#8d3fd8', '#e8457f', '#0fa3a3', '#f2f0ea'];
 const SCARF = ['#d8202c', '#1f9a4c', '#2a63d6', '#ff9f0a', '#8d3fd8'];
 
@@ -160,14 +188,14 @@ export class Props {
     for (const L of this.layout) counts[L.type] = (counts[L.type] || 0) + 1;
     this.meshes = {};
     for (const t in counts) {
-      const m = new THREE.InstancedMesh(A.geo[t], A.mat[t], counts[t]);
+      const m = new THREE.InstancedMesh(skinned(A, 'geo', t, arena), skinned(A, 'mat', t, arena), counts[t]);
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
       scene.add(m); this.meshes[t] = m;
     }
     const idx = {}, c = new THREE.Color(), r = rng(3);
     this.list = this.layout.map(L => {
       const i = idx[L.type] = (idx[L.type] ?? -1) + 1;
-      if (L.type === 'junk') this.meshes.junk.setColorAt(i, c.set(RUST[Math.floor(r() * RUST.length)]));
+      if (L.type === 'junk') this.meshes.junk.setColorAt(i, c.set(arena === 'city' ? TAXI[Math.floor(r() * TAXI.length)] : RUST[Math.floor(r() * RUST.length)]));
       if (L.type === 'gift') this.meshes.gift.setColorAt(i, c.set(PAPER[Math.floor(r() * PAPER.length)]));
       if (L.type === 'snowman') this.meshes.snowman.setColorAt(i, c.set(SCARF[Math.floor(r() * SCARF.length)]));
       return { ...L, i, mesh: this.meshes[L.type], spec: PROPS[L.type], body: null, alive: true, hit: false, down: false, vx: 0, vy: 0, vz: 0 };
@@ -297,9 +325,9 @@ function xmasTree(bulbMat, starMat) {
 export function pitDecor(parent, arena = 'desert', lights = null) {
   const A = propAssets(), g = new THREE.Group();
   const put = (t, x, y, z, ry = 0, col) => {
-    let m;
-    if (col) { m = new THREE.InstancedMesh(A.geo[t], A.mat[t], 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(col)); } // takes a colour like the props on the field
-    else m = new THREE.Mesh(A.geo[t], A.mat[t]);
+    let m; const geo = skinned(A, 'geo', t, arena), mat = skinned(A, 'mat', t, arena);
+    if (col) { m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(col)); } // takes a colour like the props on the field
+    else m = new THREE.Mesh(geo, mat);
     m.position.set(x, y + 0.12, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m);
     return m;
   };
@@ -311,6 +339,16 @@ export function pitDecor(parent, arena = 'desert', lights = null) {
     put('snowman', -5.4, 0.93, 4.1, -0.6, SCARF[0]);
     put('barrel', -2.3, 0.46, -5.7, 0.3); put('boom', -1.5, 0.46, -6.2, 1.1);
     put('cone', 1.2, 0.35, -6.6); put('cone', 4.6, 0.35, -5.0); put('cone', -7.2, 0.35, -2.6);
+    parent.add(g);
+    return g;
+  }
+  if (arena === 'city') {
+    // a cab parked behind the car, boxes and tyres stacked by it, cones and barrels about
+    put('junk', -6.4, 0.66, 1.2, 0.35, TAXI[0]);
+    for (let j = 0; j < 4; j++) put('tire', -5.6, 0.155 + j * 0.31, -2.6, j);
+    put('crate', -5.2, 0.45, 4.6, 0.2); put('crate', -6.1, 0.45, 5.1, -0.15); put('crate', -5.6, 1.35, 4.85, 0.45);
+    put('barrel', -2.3, 0.46, -5.7, 0.3); put('boom', -1.5, 0.46, -6.2, 1.1);
+    put('cone', 1.2, 0.35, -6.6); put('cone', 4.6, 0.35, -5.0); put('cone', -7.6, 0.35, -1.2);
     parent.add(g);
     return g;
   }

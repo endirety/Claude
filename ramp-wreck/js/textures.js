@@ -267,3 +267,173 @@ export function stickerAtlas() {
   stickerTex.wrapS = stickerTex.wrapT = THREE.ClampToEdgeWrapping;
   return stickerTex;
 }
+
+// ---------- Neon City ----------
+// a stroke drawn nine times, shifted by the texture size, so lines that run off one edge come back on the other
+function wrapStroke(g, w, h, pts) {
+  for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+    g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x + ox, y + oy) : g.moveTo(x + ox, y + oy))); g.stroke();
+  }
+}
+// worn city asphalt: patchy wear, sealed cracks, oil stains and grit
+export const asphalt = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#505257'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 520, ['#585a5f', '#47494e', '#5c5e64', '#43454a'], 10, 42, 0.3, 61);
+  const r = rng(62);
+  for (let i = 0; i < 6; i++) { // tar-sealed cracks wander across
+    let x = r() * w, y = r() * h, a = r() * 6.28; const pts = [[x, y]];
+    for (let k = 0; k < 22; k++) { a += (r() - 0.5) * 1.1; x += Math.cos(a) * 9; y += Math.sin(a) * 9; pts.push([x, y]); }
+    g.strokeStyle = 'rgba(18,18,22,.5)'; g.lineWidth = 2.5 + r() * 3; g.lineJoin = 'round'; wrapStroke(g, w, h, pts);
+  }
+  speckle(g, w, h, 16, ['#2d2e32', '#333438'], 14, 36, 0.3, 63); // oil
+  speckle(g, w, h, 5200, ['#6c6e74', '#393b3f', '#7a7c82', '#2f3034'], 0.5, 1.7, 0.6, 64);
+});
+// the landing strip is a fresh, dark boulevard: a double yellow line down the middle, dashed white lanes
+export const road = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#34363a'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 420, ['#3a3c41', '#2e3034', '#3e4045'], 10, 36, 0.3, 65);
+  for (const u of [0.31, 0.69]) { g.fillStyle = 'rgba(20,20,24,.18)'; g.fillRect(u * w - 20, 0, 40, h); } // darker wheel paths
+  g.fillStyle = '#f2b81c'; g.fillRect(w / 2 - 7, 0, 4, h); g.fillRect(w / 2 + 3, 0, 4, h);
+  g.fillStyle = 'rgba(244,244,238,.9)'; for (const u of [1 / 3 - 0.16, 2 / 3 + 0.16]) for (let k = 0; k < 4; k++) g.fillRect(u * w - 3, k * 128 + 32, 6, 64);
+  speckle(g, w, h, 4200, ['#4a4c51', '#25262a', '#56585d'], 0.5, 1.4, 0.55, 66);
+});
+// concrete crash barriers painted in red and white blocks, 4 m each; u runs along (8 m a tile), v up the face
+export const barrier = () => make(512, 64, (g, w, h) => {
+  for (let k = 0; k < 2; k++) { g.fillStyle = k ? '#d63a32' : '#e9e6df'; g.fillRect(k * 256, 0, 256, h); }
+  speckle(g, w, h, 900, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.3)'], 0.6, 1.8, 0.5, 67);
+  const grd = g.createLinearGradient(0, h, 0, h * 0.55); grd.addColorStop(0, 'rgba(40,36,30,.55)'); grd.addColorStop(1, 'rgba(40,36,30,0)');
+  g.fillStyle = grd; g.fillRect(0, h * 0.55, w, h * 0.45); // road grime at the foot
+  g.fillStyle = 'rgba(20,20,20,.75)'; g.fillRect(0, 0, 3, h); g.fillRect(256, 0, 3, h); // joints between the blocks
+});
+// a cardboard box: kraft paper, packing tape over the top, FRAGILE stamps and this-way-up arrows
+export const cardboard = () => make(256, 256, (g, w, h) => {
+  g.fillStyle = '#b8874f'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 260, ['#c39460', '#a97b45', '#bf8e56'], 6, 22, 0.35, 68);
+  const r = rng(69);
+  for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(120,80,40,${0.05 + r() * 0.08})`; g.fillRect(0, r() * h, w, 1); }
+  g.fillStyle = 'rgba(232,214,170,.7)'; g.fillRect(w / 2 - 22, 0, 44, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(w / 2 - 22, 0, 6, h);
+  g.save(); g.translate(64, 186); g.rotate(-0.18);
+  g.strokeStyle = '#c8202a'; g.lineWidth = 4; g.strokeRect(-46, -15, 92, 30);
+  g.fillStyle = '#c8202a'; g.font = '800 21px Barlow, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('FRAGILE', 0, 1);
+  g.restore();
+  g.fillStyle = 'rgba(30,22,14,.8)';
+  for (const x of [176, 206]) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 11, 56); g.lineTo(x + 4, 56); g.lineTo(x + 4, 76); g.lineTo(x - 4, 76); g.lineTo(x - 4, 56); g.lineTo(x - 11, 56); g.closePath(); g.fill(); }
+  g.fillStyle = 'rgba(60,40,20,.45)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3); g.fillRect(0, 0, 3, h); g.fillRect(w - 3, 0, 3, h);
+});
+
+// Neon signs (made-up places), all in one atlas of glowing tubes on black: [x, y, w, h] in pixels, 1024 square.
+// Drawn for additive blending, so black is see-through and the glow just adds light.
+export const NEON = {
+  wreck: [0, 0, 768, 160], diner: [0, 160, 384, 160], pizza: [384, 160, 384, 160],
+  arcade: [0, 320, 384, 160], karaoke: [384, 320, 384, 160], noodles: [0, 480, 384, 160], motel: [384, 480, 384, 160],
+  open: [0, 640, 384, 128], crashco: [384, 640, 384, 128],
+  heart: [0, 768, 192, 192], cocktail: [192, 768, 192, 192], star: [384, 768, 192, 192], bolt: [576, 768, 192, 192],
+  hotel: [768, 0, 128, 1024], club: [896, 0, 128, 600], bar: [896, 600, 128, 424],
+};
+export const NEON_COLS = { wreck: '#ff3d8b', diner: '#29e6ff', pizza: '#ff8a1c', arcade: '#b45cff', karaoke: '#ff3dd2', noodles: '#ffe23a', motel: '#ff2f4f', open: '#3dff7a', crashco: '#ff4a2a', heart: '#ff2f6d', cocktail: '#29e6ff', star: '#ffe23a', bolt: '#7dff3a', hotel: '#29e6ff', club: '#ff3dd2', bar: '#b45cff' };
+let neonTex = null;
+export function neonSigns() {
+  if (neonTex) return neonTex;
+  const LF = px => `${px}px "Lilita One", Impact, sans-serif`;
+  // a tube: a wide soft glow, a tighter glow, then a hot pale core
+  const tube = (g, col, draw, lw = 5) => {
+    g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = col; g.shadowColor = col;
+    g.shadowBlur = 26; g.lineWidth = lw * 1.7; draw(); g.shadowBlur = 12; g.lineWidth = lw; draw();
+    g.shadowBlur = 3; g.lineWidth = lw * 0.42; g.strokeStyle = 'rgba(255,255,255,.88)'; draw();
+    g.shadowBlur = 0;
+  };
+  const word = (g, s, x, y, px, maxW, col, lw) => {
+    g.font = LF(px); const k = Math.min(1, maxW / g.measureText(s).width); g.font = LF(px * k);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    tube(g, col, () => g.strokeText(s, x, y), lw);
+  };
+  const shape = (g, col, pts, close = true, lw = 6) => tube(g, col, () => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); g.stroke(); }, lw);
+  const cell = (g, k, draw) => { const [x, y, w, h] = NEON[k]; g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); draw(w, h, NEON_COLS[k]); g.restore(); };
+  const c = document.createElement('canvas'); c.width = c.height = 1024;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
+  cell(g, 'wreck', (w, h, col) => { // the game's own sign, with a little ramp and a car flying off it
+    word(g, 'RAMP WRECK', w / 2 + 40, h / 2 + 4, 112, 560, col, 6);
+    shape(g, '#ffe23a', [[22, 124], [96, 124], [96, 84]], false, 5);
+    shape(g, '#29e6ff', [[100, 58], [134, 44], [146, 60], [112, 74]], true, 5);
+  });
+  cell(g, 'diner', (w, h, col) => { word(g, 'DINER', w / 2, h / 2 + 4, 104, 320, col, 6); shape(g, '#ff3d8b', [[40, 138], [w - 40, 138]], false, 5); });
+  cell(g, 'pizza', (w, h, col) => {
+    word(g, 'PIZZA', w / 2 + 40, h / 2 + 4, 96, 250, col, 6);
+    shape(g, '#ffe23a', [[22, 40], [92, 52], [44, 128]], true, 5); // a slice, with pepperoni
+    tube(g, '#ff2f4f', () => { for (const [x, y] of [[52, 62], [62, 86]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke(); } }, 4);
+  });
+  cell(g, 'arcade', (w, h, col) => {
+    word(g, 'ARCADE', w / 2 + 34, h / 2 + 4, 92, 260, col, 6);
+    const px = [[0, 0, 1, 0, 0, 0, 1, 0], [0, 0, 0, 1, 0, 1, 0, 0], [0, 0, 1, 1, 1, 1, 1, 0], [0, 1, 1, 0, 1, 0, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1], [1, 0, 1, 1, 1, 1, 0, 1], [1, 0, 1, 0, 0, 1, 0, 1]];
+    tube(g, '#3dff7a', () => { px.forEach((row, j) => row.forEach((v, i) => { if (v) g.strokeRect(16 + i * 9, 46 + j * 9, 6, 6); })); }, 3);
+  });
+  cell(g, 'karaoke', (w, h, col) => {
+    word(g, 'KARAOKE', w / 2 + 30, h / 2 + 4, 88, 270, col, 6);
+    tube(g, '#29e6ff', () => { g.beginPath(); g.ellipse(36, 58, 14, 18, 0, 0, 7); g.stroke(); g.beginPath(); g.moveTo(36, 78); g.lineTo(36, 118); g.moveTo(22, 118); g.lineTo(50, 118); g.stroke(); }, 5);
+  });
+  cell(g, 'noodles', (w, h, col) => {
+    word(g, 'NOODLES', w / 2 + 36, h / 2 + 4, 84, 270, col, 6);
+    tube(g, '#ff3d8b', () => { g.beginPath(); g.arc(44, 84, 30, 0, Math.PI); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(30, 70); g.lineTo(70, 28); g.moveTo(44, 70); g.lineTo(80, 36); g.stroke(); }, 5);
+  });
+  cell(g, 'motel', (w, h, col) => {
+    word(g, 'MOTEL', w / 2, h / 2 - 6, 96, 300, col, 6);
+    shape(g, '#ffe23a', [[60, 136], [300, 136], [290, 126], [300, 136], [290, 146]], false, 5); // an arrow
+  });
+  cell(g, 'open', (w, h, col) => { word(g, 'OPEN 24H', w / 2, h / 2 + 4, 80, 320, col, 6); });
+  cell(g, 'crashco', (w, h, col) => { word(g, 'CRASHCO', w / 2, h / 2 + 4, 84, 320, col, 6); });
+  cell(g, 'heart', (w, h, col) => tube(g, col, () => { g.beginPath(); g.moveTo(96, 156); g.bezierCurveTo(10, 96, 34, 24, 96, 62); g.bezierCurveTo(158, 24, 182, 96, 96, 156); g.stroke(); }, 7));
+  cell(g, 'cocktail', (w, h, col) => { shape(g, col, [[40, 42], [152, 42], [96, 106]], true, 6); shape(g, col, [[96, 106], [96, 158], [66, 162], [126, 162]], false, 6); tube(g, '#ff3dd2', () => { g.beginPath(); g.arc(136, 40, 12, 0, 7); g.stroke(); }, 5); });
+  cell(g, 'star', (w, h, col) => { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 30 : 74; p.push([96 + Math.cos(a) * r, 102 + Math.sin(a) * r]); } shape(g, col, p, true, 7); });
+  cell(g, 'bolt', (w, h, col) => shape(g, col, [[112, 20], [54, 106], [96, 106], [74, 174], [142, 80], [100, 80], [124, 20]], true, 6));
+  const stack = (k, s, px) => cell(g, k, (w, h, col) => { const n = s.length, step = (h - 40) / n; for (let i = 0; i < n; i++) word(g, s[i], w / 2, 20 + step * (i + 0.5) + 4, px, w - 26, col, 6); g.strokeStyle = col; tube(g, col, () => g.strokeRect(8, 8, w - 16, h - 16), 4); });
+  stack('hotel', 'HOTEL', 132); stack('club', 'CLUB', 120); stack('bar', 'BAR', 112);
+  neonTex = new THREE.CanvasTexture(c); neonTex.colorSpace = THREE.SRGBColorSpace; neonTex.anisotropy = aniso;
+  return neonTex;
+}
+
+// Billboards on the rooftops: the car sponsors' ads, 4 in a 1024 x 512 atlas (each 512 x 256)
+export const BOARDS = ['crashco', 'nitro', 'dentz', 'king'];
+export function billboards() {
+  const st = stickerAtlas().image, BF = px => `800 ${px}px Barlow, Arial, sans-serif`;
+  const ads = [
+    ['crashco', '#ffd21f', '#121214', "WE'VE SEEN WORSE"], ['nitro', '#14121c', '#7dff3a', 'GO FASTER. GO NOW.'],
+    ['dentz', '#e3241b', '#fff', 'GRIP IT. RIP IT.'], ['king', '#5a23c8', '#ffc43d', 'BE THE KING'],
+  ];
+  return make(1024, 512, g => {
+    ads.forEach(([k, bg, fg, line], i) => {
+      const x = (i % 2) * 512, y = Math.floor(i / 2) * 256, [sx, sy, sw, sh] = STICKERS[k];
+      g.fillStyle = bg; g.fillRect(x, y, 512, 256);
+      g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(x, y, 512, 20);
+      const s = Math.min(330 / sw, 170 / sh); g.drawImage(st, sx, sy, sw, sh, x + 256 - sw * s / 2, y + 100 - sh * s / 2, sw * s, sh * s);
+      g.font = BF(34); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(line, x + 256, y + 214);
+      g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 6; g.strokeRect(x + 3, y + 3, 506, 250);
+    });
+  });
+}
+
+// The city as seen in reflections: a ring of building outlines (white, for tinting) and their lights
+export function cityRing() {
+  const W = 2048, H = 256, r = rng(70);
+  const shapes = document.createElement('canvas'); shapes.width = W; shapes.height = H;
+  const lights = document.createElement('canvas'); lights.width = W; lights.height = H;
+  const gs = shapes.getContext('2d'), gl = lights.getContext('2d');
+  gl.fillStyle = '#000'; gl.fillRect(0, 0, W, H);
+  const NEONS = ['#ff3d8b', '#29e6ff', '#b45cff', '#ffe23a', '#3dff7a', '#ff8a1c'];
+  let x = 0;
+  while (x < W) {
+    const bw = 14 + r() * 46, top = H * (0.18 + r() * 0.62), tall = r() < 0.18, t = tall ? top - H * 0.15 : top;
+    const wins = [];
+    for (let wy = t + 5; wy < H - 4; wy += 6) for (let wx = x + 3; wx < x + bw - 3; wx += 5) if (r() < 0.42) { const c = r(); wins.push([wx, wy, c < 0.6 ? '#ffc27a' : c < 0.9 ? '#fff1d6' : '#9ccfff', 0.5 + r() * 0.5]); }
+    const neon = r() < 0.3 ? [NEONS[Math.floor(r() * NEONS.length)], t + 8 + r() * (H - t) * 0.6, Math.min(bw - 6, 10 + r() * 26), 3 + r() * 4] : null;
+    for (const ox of x + bw > W ? [0, -W] : [0]) { // the last one wraps round to the start
+      gs.fillStyle = '#fff'; gs.fillRect(x + ox, t, bw, H - t);
+      if (tall) gs.fillRect(x + ox + bw / 2 - 1, t - 16, 2, 16); // a mast
+      for (const [wx, wy, c, a] of wins) { gl.globalAlpha = a; gl.fillStyle = c; gl.fillRect(wx + ox, wy, 2, 2); }
+      gl.globalAlpha = 1;
+      if (neon) { const [c, ny, nw, nh] = neon; gl.shadowColor = c; gl.shadowBlur = 10; gl.fillStyle = c; gl.fillRect(x + ox + 3, ny, nw, nh); gl.shadowBlur = 0; }
+    }
+    x += bw + (r() < 0.25 ? r() * 10 : 0);
+  }
+  const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t; };
+  return { shapes: tex(shapes), lights: tex(lights) };
+}

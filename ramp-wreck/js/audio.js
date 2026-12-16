@@ -267,8 +267,10 @@ const KICK = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0];
 const SNARE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1];
 const BASS = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0];
 const ARP = [0, 1, 2, 1, 0, 2, 1, 2];
-let nextT = 0, stepI = 0, bells = false;
-export function setBells(on) { bells = on; } // sleigh bells over the beat in the snow
+const SYN = [0, 1, 2, 3, 2, 1, 2, 3, 0, 2, 1, 3, 2, 3, 1, 2];
+let nextT = 0, stepI = 0, bells = false, synth = false;
+// each arena's touch on the music: sleigh bells over the beat in the snow, a synth arpeggio and claps in the city
+export function setFlavor(arena) { bells = arena === 'snow'; synth = arena === 'city'; }
 function schedule() {
   if (!ok() || !musicOn) { if (ac) nextT = ac.currentTime + 0.05; return; }
   if (nextT < ac.currentTime) nextT = ac.currentTime + 0.05;
@@ -277,7 +279,10 @@ function schedule() {
 function musicStep(i, t) {
   const s = i % 16, bar = Math.floor(i / 16), [root, maj] = CHORDS[bar];
   if (KICK[s]) { tone(t, 150, 42, 0.22, 0.85, 'sine', mus); burst(t, 0.02, 0.25, 'highpass', 3000, 0.7, mus); }
-  if (SNARE[s] && !(s === 15 && bar % 2 === 0)) { burst(t, 0.16, 0.42, 'bandpass', 1900, 0.8, mus); tone(t, 210, 160, 0.08, 0.22, 'triangle', mus); }
+  if (SNARE[s] && !(s === 15 && bar % 2 === 0)) {
+    burst(t, 0.16, 0.42, 'bandpass', 1900, 0.8, mus); tone(t, 210, 160, 0.08, 0.22, 'triangle', mus);
+    if (synth) for (let k = 0; k < 3; k++) burst(t + k * 0.011, 0.05, 0.22, 'bandpass', 1250, 1.4, mus); // a clap on top
+  }
   if (s % 2 === 0) {
     if (bells) { // a shake of sleigh bells on every eighth, harder on the beat
       const k = s % 4 === 0 ? 1 : 0.6;
@@ -289,6 +294,19 @@ function musicStep(i, t) {
     const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(root - 12 + (s === 14 ? 12 : 0));
     const f = biquad('lowpass', 1100, 2), g = ac.createGain(); env(g, t, 0.005, 0.32, ST * 1.8);
     o.connect(f); f.connect(g); g.connect(mus); o.start(t); o.stop(t + ST * 2);
+  }
+  if (synth) { // sixteenth-note arpeggio on a sawtooth through a sweeping filter, and a soft pad on each chord
+    const iv = maj ? [0, 4, 7, 12] : [0, 3, 7, 12], m = root + 12 + iv[SYN[s]] + (s >= 8 && bar % 2 ? 12 : 0);
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m);
+    const f = biquad('lowpass', 900 + 1500 * (0.5 + 0.5 * Math.sin((i / 128) * Math.PI * 4)), 6), g = ac.createGain(); env(g, t, 0.004, 0.05, ST * 0.9);
+    o.connect(f); f.connect(g); g.connect(mus); o.start(t); o.stop(t + ST);
+    if (s === 0) for (const k of maj ? [0, 4, 7] : [0, 3, 7]) for (const d of [-6, 6]) {
+      const p = ac.createOscillator(); p.type = 'sawtooth'; p.frequency.value = mtof(root + k); p.detune.value = d;
+      const pf = biquad('lowpass', 700, 0.7), pg = ac.createGain();
+      pg.gain.setValueAtTime(0.0001, t); pg.gain.linearRampToValueAtTime(0.018, t + 0.35); pg.gain.linearRampToValueAtTime(0.0001, t + ST * 16);
+      p.connect(pf); pf.connect(pg); pg.connect(mus); p.start(t); p.stop(t + ST * 16 + 0.05);
+    }
+    return;
   }
   if (s % 2 === 0) { const iv = maj ? [0, 4, 7] : [0, 3, 7], m = root + 12 + iv[ARP[(s / 2) % 8]]; tone(t, mtof(m), mtof(m), ST * 1.6, 0.06, 'square', mus); }
 }

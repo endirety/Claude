@@ -29,9 +29,12 @@ export const boostById = id => BOOSTS.find(b => b.id === id);
 export const ARENAS = [
   { id: 'desert', name: 'Desert Canyon', unlock: 0, info: 'Red rock, hot sand and cactus country', grip: 1, ground: 0.85 },
   { id: 'snow', name: 'Frosty Peaks', unlock: 120, info: 'Icy landings that slide on and on. Snowman bowling!', grip: 0.5, ground: 0.4 },
+  { id: 'city', name: 'Neon City', unlock: 250, info: 'Skyscrapers, neon and wet streets. Smash the taxis!', grip: 0.8, ground: 0.7, time: 'night' },
 ];
 export const arenaById = id => ARENAS.find(a => a.id === id) || ARENAS[0];
 export const arenaOpen = (a, best) => best >= a.unlock;
+// each arena keeps its own time of day; one never visited starts at its own (the city at night)
+export const arenaTime = (s, id) => (s.times && s.times[id]) || arenaById(id).time || 'day';
 export const boostCost = (b, best) => Math.round(b.base * (1 + best / 150) / 10) * 10;
 export const ROCKET = { acc: 10, time: 1.7 }; // thrust (m/s² along the car) and how long it burns
 export const LUCKY = 1.5;
@@ -142,7 +145,7 @@ export function nextMission(ms, best = 0) {
 export const missionInfo = (ms, k) => { const t = ms.tier[k] || 0, m = MISSIONS[k]; return { kind: k, tier: t, target: m.steps[t], text: m.text(m.steps[t]), reward: missionReward(t), stat: m.stat }; };
 
 const KEY = 'ramp-wreck-save-v1';
-export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', paints: ['stock'], paint: {}, armed: [], arena: 'desert', newArena: false, ms: { tier: {}, active: [...FIRST_GOALS] } });
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', times: {}, paints: ['stock'], paint: {}, armed: [], arena: 'desert', newArena: false, ms: { tier: {}, active: [...FIRST_GOALS] } });
 
 export function loadSave(data) {
   let d = data && data.up ? data : null;
@@ -152,6 +155,7 @@ export function loadSave(data) {
     f.cash = Math.max(0, +d.cash || 0); f.best = +d.best || 0; f.runs = +d.runs || 0;
     f.muted = !!d.muted; f.music = d.music !== false; f.hint = typeof d.hint === 'number' ? d.hint : 2;
     if (['day', 'dusk', 'night'].includes(d.time)) f.time = d.time;
+    if (d.times && typeof d.times === 'object') for (const a of ARENAS) if (['day', 'dusk', 'night'].includes(d.times[a.id])) f.times[a.id] = d.times[a.id];
     if (Array.isArray(d.owned)) f.owned = [...new Set(['hatch', ...d.owned.filter(id => CARS.some(c => c.id === id))])];
     if (f.owned.includes(d.car)) f.car = d.car;
     if (Array.isArray(d.paints)) f.paints = [...new Set(['stock', ...d.paints.filter(id => PAINTS.some(p => p.id === id))])];
@@ -159,6 +163,8 @@ export function loadSave(data) {
     for (const u of UPS) f.up[u.id] = Math.min(u.max, Math.max(0, Math.floor(+(d.up && d.up[u.id]) || 0)));
     if (Array.isArray(d.armed)) f.armed = BOOSTS.map(b => b.id).filter(id => d.armed.includes(id));
     if (ARENAS.some(a => a.id === d.arena && arenaOpen(a, f.best))) f.arena = d.arena;
+    if (!d.times) f.times[f.arena] = f.time; // an older save: its one time of day belongs to the arena it was in
+    f.time = arenaTime(f, f.arena);
     f.newArena = !!d.newArena;
     if (d.ms && typeof d.ms === 'object') {
       for (const k in MISSIONS) { const t = Math.floor(+(d.ms.tier && d.ms.tier[k]) || 0); if (t > 0) f.ms.tier[k] = Math.min(MISSIONS[k].steps.length, t); }
