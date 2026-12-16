@@ -4,6 +4,7 @@ import * as TX from './textures.js';
 import { GRAVITY, ROCKET } from './data.js';
 import { GR, groups } from './world.js';
 import { merge, tint, rng } from './geo.js';
+import { litBySearchlight } from './searchlight.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const hash = i => (((i * 2654435761) >>> 0) % 10007) / 10007;
@@ -414,7 +415,7 @@ export class Car {
     this.rocketT = 0; this.rocketFlame = null; this.boost = null; this.boostKey = ''; this.wob = { t: 9, k: 0 }; // boosts (boosts.js)
   }
 
-  mat(m) { this.mats.push(m); return m; }
+  mat(m) { this.mats.push(m); return litBySearchlight(m); } // the helicopter's searchlight lights the car after dark
   addDeform(geo, colors = true) {
     if (colors && !geo.attributes.color) geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
     geo.computeVertexNormals();

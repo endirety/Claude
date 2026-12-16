@@ -1,6 +1,7 @@
 // The CRASH TV news helicopter: it loiters behind the garage, follows every run from above and to the side, and circles
 // the wreck afterwards. Rotors turn, nav lights blink, and after dark it holds a searchlight on the car.
 import * as THREE from '../vendor/three.min.js';
+import { setSearchlight } from './searchlight.js';
 import { merge, tint } from './geo.js';
 
 const RED = 0xd8282e, WHITE = 0xf2f2f0, DARK = 0x2a2d33, GLASS = 0x1a2633;
@@ -74,13 +75,15 @@ export function createChopper(scene, { soft, heightAt = () => 0 } = {}) {
   spot.renderOrder = 3; spot.visible = false; scene.add(spot);
 
   const pos = new THREE.Vector3(-70, 30, -90), vel = new THREE.Vector3(), goal = new THREE.Vector3(), aim = new THREE.Vector3(), last = new THREE.Vector3(), fv = new THREE.Vector3();
-  const _d = new THREE.Vector3(), _q = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0), dir = new THREE.Vector3(), lastRun = new THREE.Vector3();
-  let t = 0, yaw = 0, night = 0, haveLast = false, wreck = null, chasing = false;
+  const _d = new THREE.Vector3(), _q2 = new THREE.Vector3(), _q = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0), dir = new THREE.Vector3(), lastRun = new THREE.Vector3();
+  let t = 0, yaw = 0, night = 0, haveLast = false, wreck = null, chasing = false, hidden = false, lightFrom = null;
   const HZ = 115; // where it waits over the field for the car to come flying past
   return {
     group: root,
     setTime(T) { night = T.lamps > 0.5 ? 1 : T.lamps > 0 ? 0.35 : 0; },
-    update(dt, focus, mode = 'run', arena = 'desert') {
+    // while the replay films from inside it, the helicopter and its beam are hidden, and the light shines from the camera
+    setHidden(on, from = null) { hidden = on; root.visible = !on; if (on) beam.visible = false; lightFrom = on ? from : null; },
+    update(dt, focus, mode = 'run', arena = 'desert', cam = null) {
       if (dt <= 0) return;
       t += dt;
       // how fast the car is going, from how far it moved
@@ -100,7 +103,7 @@ export function createChopper(scene, { soft, heightAt = () => 0 } = {}) {
         if (!wreck) wreck = lastRun.clone();
         const a = t * 0.16;
         goal.set(wreck.x + Math.cos(a) * (city ? 14 : 34), wreck.y + (city ? 40 : 30), wreck.z + Math.sin(a) * (city ? 30 : 34));
-        aim.copy(wreck);
+        aim.copy(mode === 'replay' ? focus : wreck); // the searchlight follows the car through the replay
       } else {
         wreck = null;
         // run: wait over the field beside the flight path, filming the car as it comes; once it has flown past,
@@ -130,13 +133,16 @@ export function createChopper(scene, { soft, heightAt = () => 0 } = {}) {
       beacon.visible = (t % 1.2) < 0.16; strobe.visible = ((t + 0.5) % 1.0) < 0.07;
       // the searchlight after dark, on the car
       const on = night > 0 && mode !== 'garage';
-      beam.visible = spot.visible = on;
+      spot.visible = on; beam.visible = on && !hidden;
+      if (!on && cam) setSearchlight(cam, pos, aim, 1, 0);
       if (on) {
-        const gy = heightAt(aim.z, aim.x) + 0.05, src = _d.set(0, 0.35, 0.9).applyEuler(root.rotation).add(pos);
+        const gy = heightAt(aim.z, aim.x) + 0.05;
+        const src = lightFrom ? _d.set(lightFrom.x, lightFrom.y + 3, lightFrom.z) : _d.set(0, 0.35, 0.9).applyEuler(root.rotation).add(pos);
         dir.copy(aim).setY(gy).sub(src); const L = dir.length();
         beam.position.copy(src); beam.quaternion.copy(_q.setFromUnitVectors(down, dir.normalize())); beam.scale.set(4.2, L, 4.2);
         beamU.uI.value = 0.22 * night;
         spot.position.set(aim.x, gy, aim.z); spot.scale.setScalar(11); spot.material.opacity = 0.42 * night;
+        if (cam) setSearchlight(cam, src, _q2.set(aim.x, Math.max(gy, aim.y - 0.4), aim.z), 5.5, 2.6 * night); // and on the car itself
       }
     },
   };

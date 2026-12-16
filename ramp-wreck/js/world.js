@@ -778,7 +778,7 @@ export function createWorld(renderer, opt = {}) {
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
     update(dt, focus, cam, mode) {
       stands.update(dt);
-      chopper.update(dt, focus, mode, W.arena);
+      chopper.update(dt, focus, mode, W.arena, cam);
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
       if (city) city.update(dt);

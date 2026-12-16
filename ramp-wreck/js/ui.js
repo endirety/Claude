@@ -237,7 +237,7 @@ export function createUI(h) {
     bGarage: $('bGarage'), bAgain: $('bAgain'), flash: $('flash'), fade: $('fade'),
     goalList: $('goalList'), goal: $('goal'), goalTxt: $('goalTxt'), goalCash: $('goalCash'),
     vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'), paintBox: $('paintBox'),
-    replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'),
+    replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'), rpCam: $('rpCam'), rpTc: $('rpTc'),
     bShot: $('bShot'), shot: $('shot'), shotImg: $('shotImg'), bShotBack: $('bShotBack'), bShare: $('bShare'),
     boostList: $('boostList'), hBoost: $('hBoost'), bArena: $('bArena'), arenas: $('arenas'), arenaList: $('arenaList'),
     bSet: $('bSet'), settings: $('settings'), setList: $('setList'),
@@ -602,6 +602,13 @@ export function createUI(h) {
       }, 'image/jpeg', 0.9);
     },
     replaySlow(on) { if (on !== el.rpSlow.classList.contains('on')) el.rpSlow.classList.toggle('on', on); },
+    // the chopper cam's viewfinder, with a running timecode (minutes, seconds, frames)
+    replayCam(on, secs = 0) {
+      if (on !== el.rpCam.classList.contains('on')) el.rpCam.classList.toggle('on', on);
+      if (!on) return;
+      const f = Math.floor(secs * 25), tc = [Math.floor(f / 1500), Math.floor(f / 25) % 60, f % 25].map(n => String(n).padStart(2, '0')).join(':');
+      if (el.rpTc.textContent !== tc) el.rpTc.textContent = tc;
+    },
     results(r) {
       el.rTitle.textContent = r.title; el.rSub.textContent = r.sub || '';
       el.results.classList.toggle('record', !!r.record);

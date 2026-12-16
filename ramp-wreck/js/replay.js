@@ -29,7 +29,7 @@ class Buf {
   }
 }
 
-export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
+export function createReplay({ fx, snd, stands, ui, heightAt, arena = () => 'desert', extra = [] }) {
   let R = null, P = null, depth = 0; // R: the recording, P: the playback
 
   // effects, sounds, the crowd and screen flashes are logged while recording (outermost calls only,
@@ -147,7 +147,10 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     const tE = tI === null ? tZ : Math.min(tZ, tI + 3.3);
     // rings slow things down for a moment too: the first one and the gold one
     const ringT = R.ev.filter((e, j, all) => e.ch === 'ring' && e.a[1] && e.t < tE && ((R.rings.list[e.a[0]] || {}).gold || all.findIndex(x => x.ch === 'ring' && x.a[1]) === j)).map(e => e.t);
-    const fa = tL + 0.7, fb = (tI === null ? tE : tI) - 0.7, fast = fb > fa ? clamp((fb - fa) / 1.8, 1, 8) : 1;
+    const lipEnd = tI === null ? Math.min(tE, tL + 0.75) : Math.max(t0 + 0.5, Math.min(tI - 0.6, tL + 0.75));
+    // a long flight cuts to the news helicopter over the landing zone partway through, and is sped up less to make room
+    const heli = tI !== null && tI - 0.6 - lipEnd > 2.4;
+    const fa = tL + 0.7, fb = (tI === null ? tE : tI) - 0.7, fast = fb > fa ? clamp((fb - fa) / (heli ? 2.9 : 1.8), 1, 8) : 1;
     const slow = (r, k, w) => Math.min(r, lerp(r, k, w));
     const rate = t => {
       let r = fb > fa ? lerp(1, fast, win(t, fa, fb, 0.4)) : 1;
@@ -158,11 +161,19 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
       return r;
     };
     const shots = [{ k: 'lip', a: t0 }];
-    const lipEnd = tI === null ? Math.min(tE, tL + 0.75) : Math.max(t0 + 0.5, Math.min(tI - 0.6, tL + 0.75));
     if (tI === null) { if (tE > lipEnd + 0.3) shots.push({ k: 'fly', a: lipEnd }); }
     else {
       let s = lipEnd;
-      if (tI - 0.6 > s + 0.5) { shots.push({ k: 'fly', a: s }); s = tI - 0.6; }
+      if (tI - 0.6 > s + 0.5) {
+        shots.push({ k: 'fly', a: s });
+        if (heli) { // the cut comes 40% of the way through in screen time, not game time
+          let real = 0, t = s; const total = [];
+          for (; t < tI - 0.6; t += 0.01) { real += 0.01 / rate(t); total.push(real); }
+          const j = total.findIndex(v => v >= real * 0.4);
+          shots.push({ k: 'heli', a: s + Math.max(0, j) * 0.01 });
+        }
+        s = tI - 0.6;
+      }
       shots.push({ k: 'hit', a: s });
       if (tE > tI + 2.1) shots.push({ k: 'after', a: tI + 1.6 });
     }
@@ -262,6 +273,13 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
       _b.normalize();
       const x = _a.x + _b.x * 10 + _b.z * 10.5, z = _a.z + _b.z * 10 - _b.x * 10.5; // far enough to stay out of the dust
       s.pos = new THREE.Vector3(x, heightAt(z, x) + 2, z);
+    } else if (s.k === 'heli') { // hovering beyond the landing zone and to the side (over the street in the city), looking back up the flight
+      carAt(P.tI, _a);
+      let peak = _a.y; // above the highest point still to come, so it looks down on the car with the ground behind it
+      for (let t = s.a; t < P.tI; t += 0.05) peak = Math.max(peak, carAt(t, _b).y);
+      const city = arena() === 'city', H = Math.max(peak + 16, _a.y + 31), h = Math.max(40, (H - _a.y) * 0.85);
+      const x = _a.x + (city ? 5 : h * 0.74), z = _a.z + (city ? h : h * 0.67);
+      s.pos = new THREE.Vector3(x, Math.max(H, heightAt(z, x) + 25), z); s.t = 0;
     } else if (s.k === 'after') { // a slow orbit round the wreck, starting from where the crash camera was
       const p = car.group.position, c = P.cam.pos;
       s.ang = Math.atan2(c.x - p.x, c.z - p.z); s.ctr = p.clone(); s.vel = new THREE.Vector3();
@@ -282,8 +300,17 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     } else if (s.k === 'fly') { // alongside, a little behind, looking where the car is heading
       velAt(P.clock, _b);
       c.pos.set(p.x + 8.5, p.y + 1.4, p.z - 4.5);
-      _c.addScaledVector(_b, 0.08);
       fov = zoom(9.8, L * 1.25, 30, 72);
+      // lead the car, but by no more than a third of the half-width in view, so a narrow phone screen keeps it in shot
+      const half = 9.8 * Math.tan(fov / DEG / 2) * aspect, lead = _b.length() * 0.08;
+      if (lead > 0.01) _c.addScaledVector(_b, Math.min(lead, half * 0.33) / lead * 0.08);
+    } else if (s.k === 'heli') { // a long lens from a hovering helicopter: it drifts, and the operator's hands shake a little
+      s.t += dt;
+      c.pos.set(s.pos.x + Math.sin(s.t * 0.5) * 1.2, s.pos.y + Math.sin(s.t * 0.37) * 0.6, s.pos.z + Math.sin(s.t * 0.29 + 1) * 1.2);
+      const d = c.pos.distanceTo(p), j = d * 0.003;
+      _c.x += (Math.sin(s.t * 2.3) + Math.sin(s.t * 3.7 + 1) * 0.5) * j;
+      _c.y += (Math.sin(s.t * 1.9 + 2) + Math.sin(s.t * 4.1) * 0.4) * j;
+      fov = zoom(d, L * 1.15, 4, 40); k = 7;
     } else {
       s.ang += dt * 0.32;
       velAt(P.clock, _b); s.vel.lerp(_b, damp(4, dt));
@@ -333,6 +360,8 @@ export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
     get playing() { return !!P; },
     get touched() { return !!P && R.touchT !== null && P.clock >= R.touchT; },
     get slow() { return !!P && P.rateNow < 0.55; },
+    get shot() { return P && P.shot ? P.shot.k : null; },
+    get clock() { return P ? P.clock - P.t0 : 0; },
     get info() { return R && { n: R.T.n, ev: R.ev.length, tracks: R.tracks.length, launchT: R.launchT, touchT: R.touchT, clock: P && P.clock, tE: P && P.tE, shot: P && P.shot && P.shot.k }; },
   };
 }

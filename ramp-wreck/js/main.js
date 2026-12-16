@@ -195,7 +195,7 @@ async function endReplay() {
   if (busy || state !== 'replay') return;
   busy = true;
   ui.fade(true); await sleep(240);
-  replay.finish();
+  replay.finish(); ui.replayCam(false); W.chopper.setHidden(false);
   timeScale = 1; slowT = 0; popQ.length = 0;
   state = 'results'; ui.show('results'); SND.setDuck(1);
   cam.snap = true;
@@ -820,6 +820,7 @@ const _hc = new THREE.Vector3(), _hr = new THREE.Vector3();
 let heliD = -1, heliClose = 0;
 function chopperSound(dt) {
   if (!W.chopper || state === 'boot' || dt <= 0) { SND.chopperSound(0); heliD = -1; return; }
+  if (state === 'replay' && replay.shot === 'heli') { SND.chopperSound(0.6, 0, 1); heliD = -1; return; } // inside it
   _hc.subVectors(W.chopper.group.position, camera.position);
   const d = Math.max(1, _hc.length());
   let closing = heliD < 0 ? 0 : (heliD - d) / dt; heliD = d;
@@ -970,6 +971,8 @@ function frame(now) {
   else if (state === 'replay') {
     const r = replay.step(dt);
     timeScale = r.rate; ui.replaySlow(replay.slow);
+    const heli = replay.shot === 'heli'; // the camera is in the helicopter: hide it, and show the TV viewfinder
+    ui.replayCam(heli, replay.clock); W.chopper.setHidden(heli, heli ? camera.position : null);
     if (r.done) endReplay();
   }
   else if (state === 'results' && car && rw) {
@@ -1026,7 +1029,7 @@ async function start(hot) {
     rings = createRings(W.scene);
     target = createTarget(W.scene, (z, x) => W.heightAt(z, x)); target.setTime(S.time);
     photo = createPhoto();
-    replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x), extra: [[target, ['flash'], 'target'], [bfx, ['squash'], 'boost']] });
+    replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x), arena: () => W.arena, extra: [[target, ['flash'], 'target'], [bfx, ['squash'], 'boost']] });
     setBloom(S.gfx !== 'fast' && !/[?&]nobloom/.test(location.search));
     bestFlag = makeBestFlag(); W.scene.add(bestFlag); placeBestFlag();
     showGarageCar(S.car);

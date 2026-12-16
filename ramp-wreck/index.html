@@ -445,6 +445,23 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .rpslow { font-family: 'Lilita One', Impact, sans-serif; font-size: 18px; letter-spacing: 3px; color: var(--cash); opacity: 0; transform: translateX(-12px); transition: opacity .3s, transform .3s; }
 .rpslow.on { opacity: 1; transform: none; }
 .rpskip { font-weight: 800; font-size: 12px; letter-spacing: 1.5px; color: rgba(255, 255, 255, .55); text-transform: uppercase; }
+/* the chopper cam: a TV camera viewfinder over the picture, with scan lines and a dark edge */
+.rpcam { position: absolute; left: 0; right: 0; top: calc(10vh + var(--sat)); bottom: calc(10vh + var(--sab)); pointer-events: none; opacity: 0; transition: opacity .15s;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, .42) 100%), repeating-linear-gradient(0deg, rgba(0, 0, 0, .1) 0 1px, transparent 1px 3px); }
+.rpcam.on { opacity: 1; }
+.rpcam .vf { position: absolute; width: 24px; height: 24px; border: 0 solid rgba(255, 255, 255, .88); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.rpcam .vf.a { left: calc(14px + var(--sal)); top: 14px; border-width: 3px 0 0 3px; }
+.rpcam .vf.b { right: calc(14px + var(--sar)); top: 14px; border-width: 3px 3px 0 0; }
+.rpcam .vf.c { left: calc(14px + var(--sal)); bottom: 14px; border-width: 0 0 3px 3px; }
+.rpcam .vf.d { right: calc(14px + var(--sar)); bottom: 14px; border-width: 0 3px 3px 0; }
+.rpcamrec { position: absolute; right: calc(48px + var(--sar)); top: 19px; display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; letter-spacing: 1.5px;
+  font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+.rpcamrec i { width: 9px; height: 9px; border-radius: 50%; background: #ff2a2a; box-shadow: 0 0 6px #ff2a2a; animation: recdot 1s steps(2, jump-none) infinite; }
+.rpcamtag { position: absolute; left: calc(46px + var(--sal)); bottom: 24px; display: flex; font-family: 'Lilita One', Impact, sans-serif; font-size: 16px; letter-spacing: 1.5px;
+  transform: skewX(-8deg) translateX(-14px); opacity: 0; transition: transform .35s cubic-bezier(.2, .9, .3, 1) .1s, opacity .25s .1s; box-shadow: 0 3px 12px rgba(0, 0, 0, .35); }
+.rpcam.on .rpcamtag { transform: skewX(-8deg); opacity: 1; }
+.rpcamtag b { font-weight: 400; padding: 4px 9px 3px; background: linear-gradient(135deg, #ff4a1c, #d81c3c); }
+.rpcamtag span { padding: 4px 10px 3px; background: rgba(255, 255, 255, .95); color: #17131c; }
 
 #pops { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .pop { position: absolute; left: 0; top: 0; font-family: 'Lilita One', Impact, sans-serif; font-size: 25px; color: var(--cash); white-space: nowrap; will-change: transform, opacity;
@@ -568,6 +585,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 </div>
 
 <div id="replay" class="screen hidden">
+  <div class="rpcam" id="rpCam"><i class="vf a"></i><i class="vf b"></i><i class="vf c"></i><i class="vf d"></i>
+    <div class="rpcamrec"><i></i>REC <span id="rpTc">00:00:00</span></div><div class="rpcamtag"><b>CRASH TV</b><span>CHOPPER CAM</span></div></div>
   <div class="lb top"><div class="rpbadge"><i></i>REPLAY</div></div>
   <div class="lb bot"><span class="rpslow" id="rpSlow">SLOW MOTION</span><span class="rpskip">Tap to skip</span></div>
 </div>
