@@ -46,6 +46,11 @@ export const ICON = {
   mtn: svg('<path d="M14.2 4.5 22.5 19.5h-21l6.1-10 3.4 5.3z"/><path d="M14.2 4.5l2.6 4.7-1.4 1.1-1.2-1.3-1.3 1.6-.9-1.1z" fill="rgba(255,255,255,.55)"/>'),
   lock: svg('<rect x="5" y="10.5" width="14" height="11" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6"/>'),
   check: svg('<path d="M4.5 12.8l4.6 4.6L19.8 6.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  gear: svg('<circle cx="12" cy="12" r="8.1" fill="none" stroke="currentColor" stroke-width="3.4" stroke-dasharray="3.2 3.16"/><circle cx="12" cy="12" r="6.1" fill="none" stroke="currentColor" stroke-width="3"/>'),
+  buzz: svg('<rect x="7.6" y="3" width="8.8" height="18" rx="2.2"/><path d="M3.6 8.2v7.6M20.4 8.2v7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="10.3" y="17.4" width="3.4" height="1.6" rx=".8" fill="#0004"/>'),
+  shake: svg('<path d="M4 8.6h3.6l1.7-2.6h5.4l1.7 2.6H20a1.4 1.4 0 0 1 1.4 1.4v8.4a1.4 1.4 0 0 1-1.4 1.4H4a1.4 1.4 0 0 1-1.4-1.4V10A1.4 1.4 0 0 1 4 8.6z"/><circle cx="12" cy="14" r="3.4" fill="#0005"/><circle cx="12" cy="14" r="2" />'),
+  gfx: svg('<path d="M12 2.4l2.5 7.1 7.1 2.5-7.1 2.5-2.5 7.1-2.5-7.1L2.4 12l7.1-2.5z"/><path d="M19 2.6l.9 2.5 2.5.9-2.5.9-.9 2.5-.9-2.5-2.5-.9 2.5-.9z" opacity=".75"/>'),
+  reset: svg('<path d="M5.6 9.2A7.2 7.2 0 1 1 4.8 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M2.8 4.6l.9 6.4 6.2-1.6z"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
 
@@ -234,6 +239,7 @@ export function createUI(h) {
     replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'),
     bShot: $('bShot'), shot: $('shot'), shotImg: $('shotImg'), bShotBack: $('bShotBack'), bShare: $('bShare'),
     boostList: $('boostList'), hBoost: $('hBoost'), bArena: $('bArena'), arenas: $('arenas'), arenaList: $('arenaList'),
+    bSet: $('bSet'), settings: $('settings'), setList: $('setList'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
@@ -308,6 +314,43 @@ export function createUI(h) {
   tap(el.bArena, () => { if (h.openArenas() === false) return; renderArenas(); ar.open = true; el.arenas.classList.remove('hidden'); requestAnimationFrame(() => el.arenas.classList.add('on')); });
   tap($('bArenaX'), () => { h.click(); closeArenas(); });
   el.arenas.addEventListener('click', e => { if (e.target === el.arenas) { h.click(); closeArenas(); } });
+  // the settings sheet
+  const st = { open: false, armT: null };
+  const canBuzz = typeof navigator.vibrate === 'function';
+  const GFX_INFO = { auto: 'Sharp, with glow. Steps down by itself if your device struggles', fast: 'Smoother on older phones: no glow, lower resolution', best: 'Full resolution and glow, always' };
+  const closeSettings = () => {
+    if (!st.open) return;
+    st.open = false; el.settings.classList.remove('on'); clearTimeout(st.armT);
+    setTimeout(() => { if (!st.open) el.settings.classList.add('hidden'); }, 260);
+  };
+  function renderSettings() {
+    const tog = (k, on) => `<button class="tog ${on ? 'on' : ''}" data-k="${k}" aria-label="${k}" aria-pressed="${on}"><i></i></button>`;
+    const row = (ic, icon, name, info, right) => `<div class="srow"><div class="uic ic-s-${ic}">${icon}</div><span class="smid"><b>${name}</b><small>${info}</small></span>${right}</div>`;
+    el.setList.innerHTML = [
+      row('sound', ICON.sound, 'Sound effects', 'Engines, crashes and the crowd', tog('muted', !save.muted)),
+      row('music', ICON.music, 'Music', 'The garage and race tunes', tog('music', save.music)),
+      canBuzz ? row('buzz', ICON.buzz, 'Vibration', 'Buzz on big hits and explosions', tog('haptics', save.haptics !== false)) : '',
+      row('shake', ICON.shake, 'Camera shake', 'The screen jolts on impacts', tog('shake', save.shake !== false)),
+      `<div class="srow col"><div class="shead"><div class="uic ic-s-gfx">${ICON.gfx}</div><span class="smid"><b>Graphics</b><small>${GFX_INFO[save.gfx] || GFX_INFO.auto}</small></span></div>
+        <div class="seg">${['auto', 'fast', 'best'].map(g => `<button data-g="${g}" class="${save.gfx === g ? 'on' : ''}">${g[0].toUpperCase() + g.slice(1)}</button>`).join('')}</div></div>`,
+      row('reset', ICON.reset, 'Start over', 'Erase all cash, cars and records', '<button class="sreset" id="bReset">Reset</button>'),
+      '<p class="sfoot">Ramp Wreck · 3D by three.js · physics by Rapier · fonts Lilita One and Barlow (SIL Open Font License)</p>',
+    ].join('');
+    el.setList.querySelectorAll('.tog').forEach(b => tap(b, () => {
+      const k = b.dataset.k, on = !b.classList.contains('on');
+      h.setting(k, k === 'muted' ? !on : on); renderSettings();
+    }));
+    el.setList.querySelectorAll('.seg button').forEach(b => tap(b, () => { if (save.gfx !== b.dataset.g) { h.setting('gfx', b.dataset.g); renderSettings(); } }));
+    const rb = $('bReset');
+    tap(rb, () => {
+      if (rb.classList.contains('armed')) { clearTimeout(st.armT); h.reset(); return; }
+      h.click(); rb.classList.add('armed'); rb.textContent = 'Tap again to erase';
+      clearTimeout(st.armT); st.armT = setTimeout(() => { rb.classList.remove('armed'); rb.textContent = 'Reset'; }, 3500);
+    });
+  }
+  tap(el.bSet, () => { if (h.openSettings() === false) return; renderSettings(); st.open = true; el.settings.classList.remove('hidden'); requestAnimationFrame(() => el.settings.classList.add('on')); });
+  tap($('bSetX'), () => { h.click(); closeSettings(); });
+  el.settings.addEventListener('click', e => { if (e.target === el.settings) { h.click(); closeSettings(); } });
   // swipe between cars
   let sx = null;
   el.carView.addEventListener('pointerdown', e => { sx = e.clientX; });
@@ -395,6 +438,7 @@ export function createUI(h) {
     el.bMusic.innerHTML = save.music ? ICON.music : ICON.musicOff;
     el.bSound.classList.toggle('off', save.muted); el.bMusic.classList.toggle('off', !save.music);
     el.bTime.innerHTML = ICON[save.time] || ICON.day;
+    el.bSet.innerHTML = ICON.gear;
     el.bArena.innerHTML = `${ICON.mtn}<span>${arenaById(save.arena).name}</span><i class="chev"></i>`;
     el.bArena.classList.toggle('new', !!save.newArena);
   }
@@ -410,7 +454,7 @@ export function createUI(h) {
       el.hud.classList.toggle('hidden', state !== 'run' && state !== 'countdown');
       el.results.classList.toggle('hidden', state !== 'results');
       if (state !== 'results') closeShot();
-      if (state !== 'garage') closeArenas();
+      if (state !== 'garage') { closeArenas(); closeSettings(); }
       // replay: letterbox bars slide in once the overlay is showing
       el.replay.classList.toggle('hidden', state !== 'replay');
       if (state === 'replay') { el.rpSlow.classList.remove('on'); requestAnimationFrame(() => requestAnimationFrame(() => el.replay.classList.add('on'))); }
@@ -480,6 +524,8 @@ export function createUI(h) {
     flash(a = 0.6) { el.flash.style.transition = 'none'; el.flash.style.opacity = a; void el.flash.offsetWidth; el.flash.style.transition = 'opacity .5s'; el.flash.style.opacity = 0; },
     fade(on) { el.fade.classList.toggle('on', on); },
     get shotOpen() { return shot.open; },
+    get sheetOpen() { return ar.open || st.open; },
+    closeSheets() { closeArenas(); closeSettings(); },
     closeShot,
     // show the share card (a canvas): it becomes a JPEG file for the share sheet
     openShot(card, text) {

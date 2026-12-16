@@ -295,12 +295,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .arenab .chev { width: 7px; height: 7px; margin: -3px 0 0 1px; border: solid rgba(255, 255, 255, .7); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .arenab.new::after { content: 'NEW'; position: absolute; top: -8px; right: -12px; padding: 2px 6px; border-radius: 8px; background: var(--acc); font-size: 10px; letter-spacing: .6px; box-shadow: 0 2px 8px rgba(255, 74, 28, .55); animation: newpulse 1.3s ease-in-out infinite; }
 @keyframes newpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
-#arenas { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: auto;
+#arenas, #settings { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; pointer-events: auto;
   padding: calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal));
   background: rgba(8, 6, 12, .8); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .25s; }
-#arenas.on { opacity: 1; }
+#arenas.on, #settings.on { opacity: 1; }
 .awrap { width: min(460px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px; transform: translateY(14px); transition: transform .35s cubic-bezier(.2, 1.3, .4, 1); }
-#arenas.on .awrap { transform: none; }
+#arenas.on .awrap, #settings.on .awrap { transform: none; }
 .ahead { display: flex; align-items: center; justify-content: space-between; font-family: 'Lilita One', Impact, sans-serif; font-size: 30px; letter-spacing: 1px; }
 .alist { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; touch-action: pan-y; }
 .acard { position: relative; flex: none; display: block; width: 100%; text-align: left; border-radius: 18px; overflow: hidden; background: #1c1823; border: 2px solid rgba(255, 255, 255, .09); box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
@@ -328,6 +328,32 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .alist { flex-direction: row; }
   .acard { flex: 1; min-width: 0; }
   .acard .art, .alock { aspect-ratio: 2.3 / 1; }
+}
+/* settings */
+#settings .awrap { width: min(440px, 100%); }
+.slist { gap: 9px; }
+.srow { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 10px; border-radius: 16px; background: #1c1823; border: 1px solid rgba(255, 255, 255, .08); }
+.srow.col { flex-direction: column; align-items: stretch; gap: 10px; }
+.srow .shead { display: flex; align-items: center; gap: 12px; }
+.smid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.smid b { font-family: 'Lilita One', Impact, sans-serif; font-weight: 400; font-size: 19px; letter-spacing: .3px; }
+.smid small { font-size: 12px; font-weight: 600; color: var(--dim); line-height: 1.25; }
+.ic-s-sound { background: linear-gradient(135deg, #52c6ff, #2a62f0); } .ic-s-music { background: linear-gradient(135deg, #b994ff, #6a45e6); }
+.ic-s-buzz { background: linear-gradient(135deg, #ff82c8, #d02a84); } .ic-s-shake { background: linear-gradient(135deg, #ffd24f, #f08a12); }
+.ic-s-gfx { background: linear-gradient(135deg, #63e391, #1d9a50); } .ic-s-reset { background: linear-gradient(135deg, #ff6257, #b3140e); }
+.tog { flex: none; position: relative; width: 54px; height: 31px; border-radius: 16px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); transition: background .2s; }
+.tog i { position: absolute; top: 3px; left: 3px; width: 25px; height: 25px; border-radius: 13px; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .4); transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); }
+.tog.on { background: linear-gradient(#8ef3b0, #33c36d); }
+.tog.on i { transform: translateX(23px); }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 13px; background: rgba(0, 0, 0, .3); }
+.seg button { flex: 1; height: 36px; border-radius: 10px; font-family: 'Lilita One', Impact, sans-serif; font-size: 17px; letter-spacing: .3px; color: rgba(255, 255, 255, .6); transition: background .2s, color .2s; }
+.seg button.on { color: #07331b; background: linear-gradient(#8ef3b0, #33c36d); box-shadow: 0 2px 0 #1b7a42; }
+.sreset { flex: none; height: 38px; padding: 0 14px; border-radius: 12px; font-family: 'Lilita One', Impact, sans-serif; font-size: 16px; color: #ffd9d4; background: rgba(255, 70, 50, .16); border: 1px solid rgba(255, 90, 70, .4); white-space: nowrap; }
+.sreset.armed { color: #fff; background: linear-gradient(#ff6a4d, #e0260f); border-color: transparent; box-shadow: 0 3px 0 #8f1606; animation: newpulse 1s ease-in-out infinite; }
+.sfoot { flex: none; margin: 2px 4px 0; font-size: 11px; font-weight: 600; line-height: 1.45; color: rgba(255, 255, 255, .42); text-align: center; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #settings .alist { flex-direction: column; }
+  #settings .awrap { width: min(560px, 100%); }
 }
 .row.unlockrow { background: linear-gradient(90deg, rgba(82, 198, 255, .24), rgba(82, 198, 255, .06)); border: 1px solid rgba(120, 210, 255, .45); }
 .row.unlockrow span { display: inline-flex; align-items: center; gap: 6px; color: #d4efff; }
@@ -409,6 +435,10 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .carview { flex: 1; }
   .topbar { right: var(--pw); }
 }
+@media (orientation: landscape) and (min-width: 560px) and (max-width: 940px) { /* phones on their side: the buttons go under the cash */
+  .tright { flex-direction: column; align-items: flex-end; }
+  .tbtns .icon { width: 38px; height: 38px; }
+}
 @media (max-height: 520px) {
   .logo { font-size: 24px; }
   .up { padding: 6px 7px; } .uic { width: 38px; height: 38px; } .buy { height: 38px; min-width: 78px; font-size: 16px; }
@@ -442,6 +472,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
         <button class="icon" id="bSound" aria-label="Sound"></button>
         <button class="icon" id="bMusic" aria-label="Music"></button>
         <button class="icon" id="bTime" aria-label="Time of day"></button>
+        <button class="icon" id="bSet" aria-label="Settings"></button>
       </div>
     </div>
   </div>
@@ -503,6 +534,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   <div class="awrap">
     <div class="ahead"><b>ARENAS</b><button class="icon" id="bArenaX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
     <div id="arenaList" class="alist"></div>
+  </div>
+</div>
+
+<div id="settings" class="hidden">
+  <div class="awrap">
+    <div class="ahead"><b>SETTINGS</b><button class="icon" id="bSetX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+    <div id="setList" class="alist slist"></div>
   </div>
 </div>
 

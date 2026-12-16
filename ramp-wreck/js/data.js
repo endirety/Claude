@@ -145,7 +145,9 @@ export function nextMission(ms, best = 0) {
 export const missionInfo = (ms, k) => { const t = ms.tier[k] || 0, m = MISSIONS[k]; return { kind: k, tier: t, target: m.steps[t], text: m.text(m.steps[t]), reward: missionReward(t), stat: m.stat }; };
 
 const KEY = 'ramp-wreck-save-v1';
-export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', times: {}, paints: ['stock'], paint: {}, armed: [], arena: 'desert', newArena: false, ms: { tier: {}, active: [...FIRST_GOALS] } });
+// graphics: auto lets the game lower the glow and resolution when frames run slow; fast starts low; best keeps everything on
+export const GFX = ['auto', 'fast', 'best'];
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', times: {}, paints: ['stock'], paint: {}, armed: [], arena: 'desert', newArena: false, haptics: true, shake: true, gfx: 'auto', ms: { tier: {}, active: [...FIRST_GOALS] } });
 
 export function loadSave(data) {
   let d = data && data.up ? data : null;
@@ -166,6 +168,7 @@ export function loadSave(data) {
     if (!d.times) f.times[f.arena] = f.time; // an older save: its one time of day belongs to the arena it was in
     f.time = arenaTime(f, f.arena);
     f.newArena = !!d.newArena;
+    f.haptics = d.haptics !== false; f.shake = d.shake !== false; if (GFX.includes(d.gfx)) f.gfx = d.gfx;
     if (d.ms && typeof d.ms === 'object') {
       for (const k in MISSIONS) { const t = Math.floor(+(d.ms.tier && d.ms.tier[k]) || 0); if (t > 0) f.ms.tier[k] = Math.min(MISSIONS[k].steps.length, t); }
       const act = Array.isArray(d.ms.active) ? d.ms.active.filter(k => MISSIONS[k] && (f.ms.tier[k] || 0) < MISSIONS[k].steps.length) : [];
@@ -176,3 +179,4 @@ export function loadSave(data) {
   return f;
 }
 export function writeSave(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private browsing */ } }
+export function eraseSave() { try { localStorage.removeItem(KEY); } catch (e) { /* private browsing */ } }

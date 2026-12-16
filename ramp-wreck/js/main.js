@@ -1,7 +1,7 @@
 // Ramp Wreck: start-up, game states, camera, physics stepping, scoring and saving.
 import * as THREE from '../vendor/three.min.js';
 import RAPIER from '../vendor/rapier.mjs';
-import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen, arenaTime } from './data.js';
+import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, freshSave, GFX, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen, arenaTime } from './data.js';
 import { setAniso } from './textures.js';
 import * as SND from './audio.js';
 import { createWorld, PIT, PIT_TOP } from './world.js';
@@ -54,6 +54,26 @@ const H = {
   endRun: () => { if (state === 'run' && run && run.launched) run.forceEnd = true; },
   toggleSound: () => { S.muted = !S.muted; SND.setSound(!S.muted); writeSave(S); ui.render(S); },
   toggleMusic: () => { S.music = !S.music; SND.setMusic(S.music); writeSave(S); ui.render(S); },
+  // the settings sheet
+  openSettings() { if (busy || state !== 'garage') return false; SND.play.click(); return true; },
+  setting(k, v) {
+    if (busy || state !== 'garage') return;
+    if (k === 'muted') { if (S.muted !== v) H.toggleSound(); SND.play.click(); return; }
+    if (k === 'music') { if (S.music !== v) H.toggleMusic(); SND.play.click(); return; }
+    if (k === 'haptics') { S.haptics = v; if (v) { buzzT = 0; buzz(45); } }
+    else if (k === 'shake') { S.shake = v; fx.shakeK = v ? 1 : 0; fx.shake(0.45); }
+    else if (k === 'gfx' && GFX.includes(v)) { S.gfx = v; applyGfx(); }
+    else return;
+    SND.play.click(); writeSave(S); ui.render(S);
+  },
+  // start again from nothing: the settings stay, everything else goes, and the game reloads
+  reset() {
+    if (busy || state !== 'garage') return;
+    busy = true;
+    const f = freshSave(); for (const k of ['muted', 'music', 'haptics', 'shake', 'gfx']) f[k] = S[k];
+    S = f; writeSave(S);
+    ui.fade(true); setTimeout(() => location.reload(), 300);
+  },
   async toggleTime() {
     if (busy || state !== 'garage') return;
     busy = true;
@@ -888,7 +908,15 @@ function setBloom(on) {
   if (on && !post) { try { post = createPost(renderer, { samples: mobile ? 2 : 4 }); } catch (e) { post = null; } if (post) resize(); }
   fx.setHdr(post ? 2.4 : 1); setFlameHdr(post ? 2.6 : 1); setBoostHdr(post ? 2.6 : 1); if (rings) rings.setHdr(post ? 2.4 : 1); if (target) target.setHdr(post ? 2.4 : 1); if (W) W.setHdr(!!post);
 }
+// the graphics setting: auto starts sharp and steps down when frames run slow, fast starts low, best never steps down
+function applyGfx() {
+  prMax = S.gfx === 'fast' ? 1 : Math.min(devicePixelRatio || 1, mobile && S.gfx !== 'best' ? 1.75 : 2);
+  pr = prMax; renderer.setPixelRatio(pr); resize();
+  slowBloom = 0; prT = -1.5; frameAcc = 0; frames = 0;
+  setBloom(S.gfx !== 'fast' && !/[?&]nobloom/.test(location.search));
+}
 function adapt(dt) {
+  if (S.gfx === 'best') return;
   frameAcc += dt; frames++; prT += dt;
   if (prT < 0) { frameAcc = 0; frames = 0; return; }
   if (prT < 2.5) return;
@@ -946,7 +974,7 @@ async function start(hot) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false; // counted per frame, across the bloom passes too
-    prMax = Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2); pr = prMax;
+    prMax = S.gfx === 'fast' ? 1 : Math.min(devicePixelRatio || 1, mobile && S.gfx !== 'best' ? 1.75 : 2); pr = prMax;
     renderer.setPixelRatio(pr);
     setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 6000);
@@ -960,13 +988,13 @@ async function start(hot) {
     await sleep(20);
     props = new Props(W.scene, S.arena);
     decor = pitDecor(W.pit, S.arena, W.xmas);
-    fx = new FX(W.scene, (z, x) => W.heightAt(z, x)); fx.setGround(S.arena);
+    fx = new FX(W.scene, (z, x) => W.heightAt(z, x)); fx.setGround(S.arena); fx.shakeK = S.shake ? 1 : 0;
     SND.setFlavor(S.arena);
     rings = createRings(W.scene);
     target = createTarget(W.scene, (z, x) => W.heightAt(z, x)); target.setTime(S.time);
     photo = createPhoto();
     replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x), extra: [[target, ['flash'], 'target'], [bfx, ['squash'], 'boost']] });
-    setBloom(!/[?&]nobloom/.test(location.search));
+    setBloom(S.gfx !== 'fast' && !/[?&]nobloom/.test(location.search));
     bestFlag = makeBestFlag(); W.scene.add(bestFlag); placeBestFlag();
     showGarageCar(S.car);
     state = 'garage'; ui.show('garage'); ui.render(S);
@@ -1006,6 +1034,7 @@ addEventListener('keydown', e => {
   if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); return; }
   if (e.repeat) return;
   if (ui && ui.shotOpen) { if (e.code === 'Escape' || e.code === 'Enter') ui.closeShot(); return; }
+  if (ui && ui.sheetOpen) { if (e.code === 'Escape') { SND.play.click(); ui.closeSheets(); } return; }
   if (state === 'replay') { if (e.code === 'Enter' || e.code === 'Escape' || e.code === 'Space') H.skipReplay(); return; }
   if (e.code === 'Enter') { if (state === 'garage') H.drive(); else if (state === 'results') H.again(); }
   if (e.code === 'Escape') { if (state === 'results') H.garage(); else H.endRun(); }

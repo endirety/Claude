@@ -246,7 +246,7 @@ export class FX {
     this.popBox.appendChild(el);
     this.pops.push({ el, pos: pos.clone(), t: 0, life: 1.7, cls, base: text, n: 1, cash: cash ? +cash[1] : 0, w: 0, h: 0, lift: 0, x: 0, y: 0, id: this.popId = (this.popId || 0) + 1 });
   }
-  shake(a) { this.trauma = Math.min(1, this.trauma + a); }
+  shake(a) { this.trauma = Math.min(1, this.trauma + a * (this.shakeK ?? 1)); }
   // additive particles (fire, sparks, flame) get brighter than white when the bloom pass can make them glow
   setHdr(k) { this.hdr = k; }
   shakeOffset(out) {

@@ -20,7 +20,7 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/replay.js`: records each run and plays it back like a TV replay (cameras at the lip, alongside the flight and at the crash, slow motion at the big hit); the REPLAY button on the results card starts it.
 - `js/fx.js`: particles (dust, smoke, fire, sparks, nitro), tyre marks, confetti, glass and wood shards, cash popups, camera shake.
 - `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.
-- `js/ui.js`: garage screens (upgrades, cars and paint shop, boosts, goals, the arena picker under the best jump), HUD and touch controls, countdown, results.
+- `js/ui.js`: garage screens (upgrades, cars and paint shop, boosts, goals, the arena picker under the best jump, settings), HUD and touch controls, countdown, results.
 - `js/audio.js`: all sound, synthesised with Web Audio (engine, crashes, music; sleigh bells in the snow, a synth arpeggio and claps in the city).
 - `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, signs, banner, snow fence, the sponsor sticker sheet with each car's racing number; for the city: asphalt, road markings, barriers, cardboard, the neon sign sheet, billboards and the skyline seen in reflections).
 - `js/data.js`: tuning: upgrades and prices, cars, paints, boosts, arenas (where each unlocks, tyre grip and ground friction: the snow is icy), prop values, cash rates, save format.
@@ -37,6 +37,8 @@ It is deployed from this branch to Cloudflare Pages, with `ramp-wreck` as the ou
 Progress is saved in the browser's localStorage.
 
 Arenas: the game starts in Desert Canyon. Frosty Peaks opens when the best jump reaches 120 m and Neon City at 250 m; the results card says so and a NEW badge appears on the arena button in the garage. Tap that button (it shows the arena's name) to switch. Each arena remembers its own time of day (the sun/moon button); Neon City starts at night.
+
+Settings (the gear button in the garage): sound, music, vibration (on phones that support it), camera shake, graphics (Auto steps the glow and resolution down by itself when frames run slow, Fast starts low for older phones, Best keeps everything on) and Start over, which erases progress but keeps the settings.
 
 Testing switches in the address: `?nobloom` turns the glow off, `?bloom` keeps it on even when the device is slow.
 
