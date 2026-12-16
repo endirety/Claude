@@ -815,6 +815,22 @@ function engineSound(dt) {
   SND.engineUpdate(...engArgs);
 }
 
+// the news helicopter's rotor: louder the nearer it is, panned to its side of the screen, pitched up as it closes in
+const _hc = new THREE.Vector3(), _hr = new THREE.Vector3();
+let heliD = -1, heliClose = 0;
+function chopperSound(dt) {
+  if (!W.chopper || state === 'boot' || dt <= 0) { SND.chopperSound(0); heliD = -1; return; }
+  _hc.subVectors(W.chopper.group.position, camera.position);
+  const d = Math.max(1, _hc.length());
+  let closing = heliD < 0 ? 0 : (heliD - d) / dt; heliD = d;
+  if (Math.abs(closing) > 150) closing = heliClose; // a camera cut, not real motion
+  heliClose += (Math.max(-70, Math.min(70, closing)) - heliClose) * damp(6, dt);
+  const dop = 343 / (343 - heliClose);
+  _hr.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  const level = Math.min(1, (24 / d) ** 1.1) * (state === 'garage' ? 0.6 : 1);
+  SND.chopperSound(level, Math.max(-1, Math.min(1, _hc.dot(_hr) / d)) * 0.85, dop);
+}
+
 // ---------- camera ----------
 function updateCamera(dt) {
   let fov = 55, k = 5;
@@ -967,6 +983,7 @@ function frame(now) {
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
   updateCamera(dt);
   W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera, state);
+  chopperSound(dt);
   if (state === 'run' && run && run.shotAt !== null && run.simT >= run.shotAt && car && car.rb) { snapPhoto(run.shotKind); run.shotAt = null; }
   renderer.info.reset();
   if (post) post.render(W.scene, camera); else renderer.render(W.scene, camera);

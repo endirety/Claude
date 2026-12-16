@@ -128,6 +128,49 @@ export function engineUpdate(on, rpm, throttle, speed, boost, scrape, rocket = f
   eng.gHiss.gain.setTargetAtTime(rocket ? 0.16 : 0, t, rocket ? 0.03 : 0.1);
 }
 
+// ---------- the TV helicopter: blade slap, turbine whine and tail-rotor buzz ----------
+// The slap is noise pulsed at the blade-pass rate: an oscillator with a custom wave (a sharp hit that dies away, once
+// per cycle) drives the gain. Its level, filtering, pan and pitch follow where the helicopter is.
+let rot = null;
+function pulseWave(k, N) { // e^(-k·phase) per cycle as a band-limited wave (the DC part is added on the gain instead)
+  const re = new Float32Array(N + 1), im = new Float32Array(N + 1), c = 2 * (1 - Math.exp(-k));
+  for (let n = 1; n <= N; n++) {
+    const w = 2 * Math.PI * n, d = k * k + w * w, x = Math.PI * n / (N + 1), s = Math.sin(x) / x; // Lanczos taper: no ringing
+    re[n] = c * k / d * s; im[n] = c * w / d * s;
+  }
+  return ac.createPeriodicWave(re, im, { disableNormalization: true });
+}
+function buildRotor() {
+  const t = ac.currentTime, K = 6.5, DEPTH = 1.5;
+  const lfo = ac.createOscillator(); lfo.setPeriodicWave(pulseWave(K, 28)); lfo.frequency.value = 12.5;
+  const depth = gainNode(DEPTH), am = gainNode(DEPTH * (1 - Math.exp(-K)) / K + 0.05); // the wave's mean, plus a floor of rotor wash
+  lfo.connect(depth); depth.connect(am.gain);
+  const n = loopNoise(), b1 = biquad('bandpass', 460, 0.75), b2 = biquad('bandpass', 1350, 1.3), g2 = gainNode(0.5);
+  n.connect(b1); b1.connect(am); n.connect(b2); b2.connect(g2); g2.connect(am);
+  const thump = ac.createOscillator(); thump.frequency.value = 72; const gT = gainNode(0.2); thump.connect(gT); gT.connect(am); // felt on computers
+  const lp = biquad('lowpass', 4000, 0.6); am.connect(lp);
+  // the turbine's whine and the tail rotor's buzz run steadily under the slap
+  const w1 = ac.createOscillator(); w1.frequency.value = 3150; const w2 = ac.createOscillator(); w2.frequency.value = 1575;
+  const gW = gainNode(0.011); w1.connect(gW); w2.connect(gW); gW.connect(lp);
+  const tr = ac.createOscillator(); tr.type = 'sawtooth'; tr.frequency.value = 79;
+  const bT = biquad('bandpass', 760, 2.2), gTr = gainNode(0.045); tr.connect(bT); bT.connect(gTr); gTr.connect(lp);
+  const g = gainNode(0), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  lp.connect(g); if (pan) { g.connect(pan); pan.connect(sfx); } else g.connect(sfx);
+  for (const o of [lfo, thump, w1, w2, tr]) o.start(t);
+  rot = { lfo, b1, b2, thump, w1, w2, tr, bT, lp, g, pan };
+}
+// level 0..1 (how near it is), pan -1..1 (left or right of the camera), dop: Doppler factor (above 1 while it closes in)
+export function chopperSound(level, pan = 0, dop = 1) {
+  if (!ok()) return;
+  if (!rot) { if (level <= 0.002) return; buildRotor(); }
+  const t = ac.currentTime, f = (p, v, tc = 0.12) => p.setTargetAtTime(v, t, tc);
+  f(rot.g.gain, level * 0.22, 0.15);
+  f(rot.lp.frequency, 700 + 5200 * level ** 0.7, 0.2); // far away, only the low thud carries
+  f(rot.lfo.frequency, 12.5 * dop); f(rot.b1.frequency, 460 * dop); f(rot.b2.frequency, 1350 * dop); f(rot.thump.frequency, 72 * dop);
+  f(rot.w1.frequency, 3150 * dop); f(rot.w2.frequency, 1575 * dop); f(rot.tr.frequency, 79 * dop); f(rot.bT.frequency, 760 * dop);
+  if (rot.pan) f(rot.pan.pan, pan, 0.1);
+}
+
 // ---------- one-shot sounds ----------
 function env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
 function burst(t, dur, peak, type, f, q, dest, sweepTo) {
