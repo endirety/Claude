@@ -9,6 +9,8 @@ import { Props, pitDecor } from './props.js';
 import { Car } from './car.js';
 import { FX } from './fx.js';
 import { createUI } from './ui.js';
+import { createPost } from './post.js';
+import { setFlameHdr } from './car.js';
 
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -22,7 +24,8 @@ const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator
 const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
-let S, ui, renderer, camera, W, props, fx, car = null, rw = null, bestFlag;
+let S, ui, renderer, camera, W, props, fx, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
+const _dbs = new THREE.Vector2();
 let state = 'boot', busy = false, time = 0, timeScale = 1, slowT = 0, run = null, previewId = null, garageAngle = 0.6;
 const input = { nitro: false, back: false, fwd: false, kNitro: false, kBack: false, kFwd: false };
 const cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, orbit: 0, snap: true, mode: '' };
@@ -474,16 +477,28 @@ function updateCamera(dt) {
 }
 
 // ---------- frame ----------
-let last = 0, frameAcc = 0, frames = 0, pr = 1, prMax = 1, prT = 0;
+let last = 0, frameAcc = 0, frames = 0, pr = 1, prMax = 1, prT = -3; // the first seconds include shader compiles: not counted
+const forceBloom = /[?&]bloom/.test(location.search);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (post) { renderer.getDrawingBufferSize(_dbs); post.setSize(_dbs.x, _dbs.y); }
+}
+// glow on bright things; dropped for good if the device can't keep up even at the lowest resolution
+function setBloom(on) {
+  if (!on && post) { post.dispose(); post = null; console.log('bloom off'); }
+  if (on && !post) { try { post = createPost(renderer, { samples: mobile ? 2 : 4 }); } catch (e) { post = null; } if (post) resize(); }
+  fx.setHdr(post ? 2.4 : 1); setFlameHdr(post ? 2.6 : 1);
 }
 function adapt(dt) {
   frameAcc += dt; frames++; prT += dt;
+  if (prT < 0) { frameAcc = 0; frames = 0; return; }
   if (prT < 2.5) return;
   const avg = frameAcc / frames; frameAcc = 0; frames = 0; prT = 0;
+  // too slow: the glow goes first (after two slow spells), then the resolution comes down step by step
+  if (avg > 0.024 && post && !forceBloom) { if (++slowBloom >= 2) setBloom(false); return; }
+  slowBloom = 0;
   if (avg > 0.024 && pr > 1) { pr = Math.max(1, pr - 0.25); renderer.setPixelRatio(pr); resize(); }
   else if (avg < 0.0135 && pr < prMax) { pr = Math.min(prMax, pr + 0.125); renderer.setPixelRatio(pr); resize(); }
 }
@@ -504,7 +519,7 @@ function frame(now) {
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
   updateCamera(dt);
   W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera);
-  renderer.render(W.scene, camera);
+  if (post) post.render(W.scene, camera); else renderer.render(W.scene, camera);
   adapt(dt);
 }
 
@@ -536,11 +551,14 @@ async function start(hot) {
     props = new Props(W.scene);
     pitDecor(W.pit);
     fx = new FX(W.scene, (z, x) => W.heightAt(z, x));
+    setBloom(!/[?&]nobloom/.test(location.search));
     bestFlag = makeBestFlag(); W.scene.add(bestFlag); placeBestFlag();
     showGarageCar(S.car);
     state = 'garage'; ui.show('garage'); ui.render(S);
     ui.loading(1, 'Ready!');
+    if (post) renderer.setRenderTarget(post.target); // shaders are compiled for where they will draw
     renderer.compile(W.scene, camera);
+    renderer.setRenderTarget(null);
     renderer.setAnimationLoop(frame);
     setTimeout(() => ui.hideLoading(), 250);
   } catch (e) {
@@ -582,7 +600,7 @@ addEventListener('blur', () => { for (const k in input) input[k] = false; });
 window.__rw = {
   get state() { return state; }, get car() { return car; }, get run() { return run; }, get S() { return S; }, get W() { return W; }, get props() { return props; },
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
-  get camera() { return camera; }, get fx() { return fx; }, get ui() { return ui; }, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
+  get camera() { return camera; }, get fx() { return fx; }, get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id) { previewId = id; showGarageCar(id); },
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };

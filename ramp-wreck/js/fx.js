@@ -94,12 +94,13 @@ export class FX {
     scene.add(this.confMesh);
     this.conf = [];
     this.popBox = document.getElementById('pops'); this.pops = [];
-    this.trauma = 0; this.time = 0;
+    this.trauma = 0; this.time = 0; this.hdr = 1;
   }
 
-  p(L, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, drag = 1, grav = 0) {
+  // h: how much brighter than white the particle may get when the bloom pass is on (0 = never)
+  p(L, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, drag = 1, grav = 0, h = 0) {
     if (this.ps.length >= 1350) return;
-    this.ps.push({ L, x, y, z, vx, vy, vz, life, max: life, s0, s1, c0, c1, a, drag, grav, rot: R() * 6.28, vr: rs(1.5) });
+    this.ps.push({ L, x, y, z, vx, vy, vz, life, max: life, s0, s1, c0, c1, a, drag, grav, rot: R() * 6.28, vr: rs(1.5), k: 1 + (this.hdr - 1) * h });
   }
   smoke(pos, n = 6, scale = 1, dark = false) {
     for (let i = 0; i < n; i++) this.p(0, pos.x + rs(0.4 * scale), pos.y + rs(0.3), pos.z + rs(0.4 * scale), rs(1.2), 1 + R() * 1.6, rs(1.2), 1.8 + R() * 1.6, (0.8 + R() * 0.6) * scale, (3 + R() * 2.5) * scale, dark ? COL.dark0 : COL.smoke0, dark ? COL.dark1 : COL.smoke1, dark ? 0.75 : 0.55, 0.6, -0.4);
@@ -111,19 +112,19 @@ export class FX {
     }
   }
   fire(pos, n = 8, scale = 1) {
-    for (let i = 0; i < n; i++) this.p(1, pos.x + rs(0.6 * scale), pos.y + rs(0.4 * scale), pos.z + rs(0.6 * scale), rs(2 * scale), 1.5 + R() * 3 * scale, rs(2 * scale), 0.45 + R() * 0.5, (1.4 + R()) * scale, 0.4 * scale, COL.fire0, COL.fire1, 0.9, 1.2, -2);
+    for (let i = 0; i < n; i++) this.p(1, pos.x + rs(0.6 * scale), pos.y + rs(0.4 * scale), pos.z + rs(0.6 * scale), rs(2 * scale), 1.5 + R() * 3 * scale, rs(2 * scale), 0.45 + R() * 0.5, (1.4 + R()) * scale, 0.4 * scale, COL.fire0, COL.fire1, 0.75, 1.2, -2, 0.12);
   }
   sparks(pos, n = 12, speed = 8, dir) {
     for (let i = 0; i < n; i++) {
       _v.set(rs(), R() * 0.9 + 0.1, rs()).normalize().multiplyScalar(speed * (0.4 + R() * 0.8));
       if (dir) _v.addScaledVector(dir, speed * 0.4);
-      this.p(1, pos.x, pos.y, pos.z, _v.x, _v.y, _v.z, 0.3 + R() * 0.5, 0.16 + R() * 0.1, 0.04, COL.spark0, COL.spark1, 1, 0.4, 14);
+      this.p(1, pos.x, pos.y, pos.z, _v.x, _v.y, _v.z, 0.3 + R() * 0.5, 0.16 + R() * 0.1, 0.04, COL.spark0, COL.spark1, 1, 0.4, 14, 1);
     }
   }
   flame(pos, back, vel) {
     for (let i = 0; i < 3; i++) {
       const sp = 9 + R() * 6;
-      this.p(1, pos.x + rs(0.04), pos.y + rs(0.04), pos.z + rs(0.04), vel.x + back.x * sp + rs(0.7), vel.y + back.y * sp + rs(0.7), vel.z + back.z * sp + rs(0.7), 0.12 + R() * 0.1, 0.42 + R() * 0.2, 0.1, COL.nitro0, COL.nitro1, 0.7, 4, 0);
+      this.p(1, pos.x + rs(0.04), pos.y + rs(0.04), pos.z + rs(0.04), vel.x + back.x * sp + rs(0.7), vel.y + back.y * sp + rs(0.7), vel.z + back.z * sp + rs(0.7), 0.12 + R() * 0.1, 0.42 + R() * 0.2, 0.1, COL.nitro0, COL.nitro1, 0.7, 4, 0, 1);
     }
     // a lingering heat haze of blue-grey puffs
     if (R() < 0.35) this.p(0, pos.x, pos.y, pos.z, vel.x * 0.85 + back.x * 3 + rs(0.5), vel.y * 0.85 + back.y * 3 + 0.6, vel.z * 0.85 + back.z * 3 + rs(0.5), 0.7 + R() * 0.5, 0.5, 1.8, COL.haze0, COL.haze1, 0.22, 1.2, -0.2);
@@ -157,7 +158,7 @@ export class FX {
   }
   explosion(pos, scale = 1) {
     this.fire(pos, 26, 1.6 * scale);
-    for (let i = 0; i < 14; i++) this.p(1, pos.x, pos.y + 0.5, pos.z, rs(9 * scale), 3 + R() * 9 * scale, rs(9 * scale), 0.5 + R() * 0.6, 2.2 * scale, 0.6, COL.fire0, COL.fire1, 1, 1.6, -1);
+    for (let i = 0; i < 14; i++) this.p(1, pos.x, pos.y + 0.5, pos.z, rs(9 * scale), 3 + R() * 9 * scale, rs(9 * scale), 0.5 + R() * 0.6, 2.2 * scale, 0.6, COL.fire0, COL.fire1, 0.8, 1.6, -1);
     this.smoke(pos, 16, 1.7 * scale, true);
     this.sparks(pos, 30, 16 * scale);
     this.dust(pos, 12, 1.4 * scale);
@@ -190,6 +191,8 @@ export class FX {
     this.pops.push({ el, pos: pos.clone(), t: 0, life: 1.7, off: (this.pops.length % 4) * 30 });
   }
   shake(a) { this.trauma = Math.min(1, this.trauma + a); }
+  // additive particles (fire, sparks, flame) get brighter than white when the bloom pass can make them glow
+  setHdr(k) { this.hdr = k; }
   shakeOffset(out) {
     const k = this.trauma * this.trauma, t = this.time * 31;
     return out.set(Math.sin(t * 1.3) * 0.5 + Math.sin(t * 2.9) * 0.3, Math.sin(t * 1.7 + 2) * 0.5 + Math.sin(t * 3.3) * 0.3, Math.sin(t * 1.1 + 4) * 0.4).multiplyScalar(k * 0.55);
@@ -218,7 +221,7 @@ export class FX {
       const L = this.layers[p.L], k = n[p.L]++;
       if (k >= L.max) continue;
       const t = 1 - p.life / p.max, a = p.a * Math.min(1, t * 10) * (1 - t) ** 1.3;
-      _c.copy(p.c0).lerp(p.c1, t);
+      _c.copy(p.c0).lerp(p.c1, t).multiplyScalar(p.k);
       L.iPos.array.set([p.x, p.y, p.z], k * 3);
       L.iCol.array.set([_c.r, _c.g, _c.b, a], k * 4);
       L.iSR.array[k * 2] = p.s0 + (p.s1 - p.s0) * t; L.iSR.array[k * 2 + 1] = p.rot;

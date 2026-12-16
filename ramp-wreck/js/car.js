@@ -217,9 +217,12 @@ function bumperGeo(S, F, sz) {
 const smoothstep = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
 // nitro flame: two glowing cones pointing back out of the exhaust, fading out towards the tip
-const FLAME_MATS = [];
+const FLAME_MATS = [], FLAME_COL = [0x2f4dff, 0xbfe0ff];
+let flameHdr = 1;
+// brighter than white when the bloom pass is on, so the flame glows
+export function setFlameHdr(k) { flameHdr = k; FLAME_MATS.forEach((m, i) => m.color.set(FLAME_COL[i]).multiplyScalar(k)); }
 function flameMesh() {
-  if (!FLAME_MATS.length) for (const c of [0x2f4dff, 0xbfe0ff]) FLAME_MATS.push(new THREE.MeshBasicMaterial({ color: c, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, fog: false }));
+  if (!FLAME_MATS.length) { for (const c of FLAME_COL) FLAME_MATS.push(new THREE.MeshBasicMaterial({ color: c, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, fog: false })); setFlameHdr(flameHdr); }
   const g = new THREE.Group();
   [[0.12, 1.25, 0], [0.065, 0.7, 1]].forEach(([r, len, m]) => {
     const geo = new THREE.ConeGeometry(r, len, 14, 5, true).rotateX(-HP).translate(0, 0, -len / 2);
