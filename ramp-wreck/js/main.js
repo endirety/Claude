@@ -94,7 +94,7 @@ async function startRun() {
   W.scene.add(car.group);
   car.startRails(W.track, S.up);
   run = { t: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2 };
-  slowT = 0; timeScale = 1;
+  slowT = 0; timeScale = 1; popQ.length = 0;
   state = 'countdown'; ui.show('countdown');
   cam.snap = true; camera.clearViewOffset();
   ui.hint(S.hint > 0 ? 'Hold NITRO to launch faster!' : '');
@@ -188,10 +188,25 @@ function carVel(out) {
   const q = car.railQ; return q ? out.set(0, Math.sin(q.a) * car.v, Math.cos(q.a) * car.v) : out.set(0, 0, 0);
 }
 
+// popups queue up, most important first, so a big crash doesn't stack ten labels on one spot
+const popQ = []; let popT = 0, popN = 0, popAge = 0;
+function pop(text, pos, cls = '', prio = 1) {
+  popQ.push({ text, pos: pos.clone(), cls, prio });
+  if (popQ.length > 4) { let mi = 0; for (let i = 1; i < popQ.length; i++) if (popQ[i].prio < popQ[mi].prio) mi = i; popQ.splice(mi, 1); }
+}
+function updatePops(dt) {
+  popT -= dt; popAge -= dt; if (popAge <= 0) popN = 0;
+  if (popT > 0 || !popQ.length) return;
+  let bi = 0; for (let i = 1; i < popQ.length; i++) if (popQ[i].prio > popQ[bi].prio) bi = i;
+  const q = popQ.splice(bi, 1)[0];
+  q.pos.y += popN * 0.6; popN++; popAge = 0.9; popT = 0.15;
+  fx.popup(q.text, q.pos, q.cls);
+}
+
 function onPropHit(p, dv) {
   run.smashed++; run.smashCash += p.spec.val;
   const t = p.body.translation(), pos = new THREE.Vector3(t.x, t.y, t.z), lv = p.body.linvel(), vel = new THREE.Vector3(lv.x, lv.y, lv.z);
-  fx.popup(`+$${p.spec.val}`, pos);
+  pop(`+$${p.spec.val}`, pos, '', 1.5);
   if (p.type === 'crate') { SND.play.wood(); fx.splinters(pos, vel, 14); fx.dust(pos, 4, 0.7); props.remove(p, rw); }
   else if (p.type === 'boom') explode(p, pos);
   else if (p.type === 'junk') { SND.play.impact(0.55); fx.sparks(pos, 18, 8); fx.shatter(pos, vel, 14); }
@@ -202,7 +217,7 @@ function explode(p, pos) {
   props.remove(p, rw);
   run.booms++;
   SND.play.boom(); fx.explosion(pos); fx.shake(0.85); ui.flash(0.4);
-  fx.popup('BOOM!', _v.copy(pos).setY(pos.y + 1.5), 'boom');
+  pop('BOOM!', _v.copy(pos).setY(pos.y + 1.5), 'boom', 3);
   const R = 8, power = 15;
   const push = (body, mass, k = 1) => {
     const t = body.translation(); _w.set(t.x - pos.x, t.y - pos.y + 0.8, t.z - pos.z);
@@ -235,21 +250,21 @@ function handleEvents() {
       fx.sparks(e.pos, (6 + s * 30) | 0, 4 + s * 12);
       if (e.pos.y < 1.6) fx.dust(e.pos, (3 + s * 16) | 0, 0.6 + s * 1.3, carVel(_v));
       if (run.launched && !run.slowUsed && e.dv > 14) { run.slowUsed = true; slowT = 1.15; ui.flash(0.3); }
-      if (e.dv > 17) fx.popup(CRASH_WORDS[(Math.random() * CRASH_WORDS.length) | 0], _v.copy(e.pos).setY(e.pos.y + 1.2), 'part');
+      if (e.dv > 17) pop(CRASH_WORDS[(Math.random() * CRASH_WORDS.length) | 0], _v.copy(e.pos).setY(e.pos.y + 1.2), 'part', 1);
     } else if (e.type === 'glass') {
       SND.play.glass(); fx.shatter(e.pos, carVel(_v), e.small ? 8 : 40, 0xbfe3f2, e.small ? 0.05 : 0.075);
     } else if (e.type === 'part') {
       SND.play.part(); fx.sparks(e.pos, 10, 6);
-      if (PART_LABEL[e.name]) fx.popup(PART_LABEL[e.name], e.pos, 'part');
-      else if (e.name.startsWith('wheel')) fx.popup('WHEEL!', e.pos, 'part');
+      if (PART_LABEL[e.name]) pop(PART_LABEL[e.name], e.pos, 'part', 2);
+      else if (e.name.startsWith('wheel')) pop('WHEEL!', e.pos, 'part', 2.5);
     } else if (e.type === 'eject') {
-      SND.play.flip(); ui.trick('EJECTED!', 'gold'); fx.popup(`+$${PAY.eject}`, e.pos);
+      SND.play.flip(); ui.trick('EJECTED!', 'gold'); pop(`+$${PAY.eject}`, e.pos, '', 4);
     } else if (e.type === 'trick') {
       SND.play.flip(); ui.trick(e.name + '!');
-      fx.popup(`+$${e.kind === 'roll' ? PAY.perRoll : PAY.perFlip}`, car.group.position);
+      pop(`+$${e.kind === 'roll' ? PAY.perRoll : PAY.perFlip}`, car.group.position, '', 4);
     } else if (e.type === 'land') {
       run.landed = true; run.landZ = Math.max(0, e.z);
-      fx.popup(`${Math.round(run.landZ)} m`, _v.copy(car.group.position).setY(car.group.position.y + 2), 'big');
+      pop(`${Math.round(run.landZ)} m`, _v.copy(car.group.position).setY(car.group.position.y + 2), 'big', 5);
       if (run.landZ > S.best && S.best > 0) { ui.trick('NEW RECORD!', 'gold'); SND.play.record(); }
       ui.hint('');
     }
@@ -364,9 +379,11 @@ function updateCamera(dt) {
     } else if (!car.touched) {
       cam.mode = 'air';
       carVel(_v);
-      _t.set(p.x + (5.5 + sp * 0.1) * zoom, p.y + (2.2 + sp * 0.03) * zoom, p.z - (6 + sp * 0.13) * zoom);
-      _l.copy(p).addScaledVector(_v, 0.15);
-      fov = 60 + Math.min(18, sp * 0.22); k = 4.5;
+      const s2 = Math.min(sp, 40);
+      _t.set(p.x + (5.5 + s2 * 0.08) * zoom, p.y + (2.2 + s2 * 0.03) * zoom, p.z - (6 + s2 * 0.1) * zoom);
+      const ahead = Math.min(sp * 0.12, 2.5) / Math.max(sp, 0.01);
+      _l.copy(p).addScaledVector(_v, ahead);
+      fov = 60 + Math.min(10, sp * 0.14); k = 4.5;
     } else {
       if (cam.mode !== 'crash') { cam.mode = 'crash'; cam.orbit = Math.atan2(cam.pos.x - p.x, cam.pos.z - p.z); }
       cam.orbit += dt * 0.28;
@@ -375,7 +392,12 @@ function updateCamera(dt) {
       _l.copy(p);
       fov = 55; k = 2.6;
     }
-    fov += fovAdd;
+    // lead the targets by the car's speed so the smoothing doesn't leave the camera trailing far behind
+    if (state === 'run') {
+      carVel(_v); const lead = cam.mode === 'crash' ? 0.5 : 1;
+      _t.addScaledVector(_v, lead / k); _l.addScaledVector(_v, lead / (k * 1.5));
+    }
+    fov = Math.min(fov + fovAdd, portrait ? 80 : 72);
   }
   if (cam.snap) { cam.pos.copy(_t); cam.look.copy(_l); cam.fov = fov; cam.snap = false; }
   cam.pos.lerp(_t, damp(k, dt)); cam.look.lerp(_l, damp(k * 1.5, dt));
@@ -413,6 +435,7 @@ function frame(now) {
   else if (state === 'results' && car && rw) {
     stepPhysics(dt, { lean: 0, nitro: false }); car.events.length = 0; car.sync(dt); props.sync();
   }
+  updatePops(dt);
   engineSound(dt);
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
   updateCamera(dt);
@@ -495,7 +518,7 @@ addEventListener('blur', () => { for (const k in input) input[k] = false; });
 window.__rw = {
   get state() { return state; }, get car() { return car; }, get run() { return run; }, get S() { return S; }, get W() { return W; }, get props() { return props; },
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
-  get camera() { return camera; }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
+  get camera() { return camera; }, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id) { previewId = id; showGarageCar(id); },
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };

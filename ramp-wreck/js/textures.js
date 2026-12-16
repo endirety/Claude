@@ -142,3 +142,10 @@ export const rubber = () => make(128, 128, (g, w, h) => {
   g.fillStyle = '#1a1a1d'; for (let y = 0; y < h; y += 16) { g.fillRect(0, y, w, 7); }
   speckle(g, w, h, 300, ['#34343a', '#151517'], 0.5, 1.5, 0.6, 10);
 });
+export const plate = () => make(256, 72, (g, w, h) => {
+  g.fillStyle = '#f4f2ea'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#2546a8'; g.fillRect(0, 0, 34, h);
+  g.strokeStyle = '#26282e'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+  g.fillStyle = '#ffd23f'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('RW', 17, h / 2 + 5);
+  g.fillStyle = '#1b1c20'; g.font = 'bold 46px sans-serif'; g.fillText('WRECK', 34 + (w - 34) / 2, h / 2 + 16);
+});

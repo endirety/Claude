@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.min.js';
 import * as TX from './textures.js';
 import { GRAVITY } from './data.js';
 import { GR, groups } from './world.js';
-import { merge, tint } from './geo.js';
+import { merge, tint, rng } from './geo.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const hash = i => (((i * 2654435761) >>> 0) % 10007) / 10007;
@@ -118,7 +118,7 @@ const PAINT_PARS = `
 varying vec3 vRest;
 uniform vec3 uStripeCol, uBandCol, uRustCol;
 uniform vec4 uStripe, uBand;
-uniform float uRust;
+uniform float uRust, uRustScale;
 float ptHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float ptNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -141,9 +141,10 @@ if (dot(vRest, vRest) > 1e-6) {
     diffuseColor.rgb = mix(diffuseColor.rgb, uBandCol, bd);
   }
   if (uRust > 0.0) {
-    float n = ptNoise(vRest * 3.1) * 0.62 + ptNoise(vRest * 9.0) * 0.38;
+    vec3 rp = vRest * uRustScale;
+    float n = ptNoise(rp * 3.1) * 0.62 + ptNoise(rp * 9.0) * 0.38;
     ptRust = smoothstep(1.0 - uRust, 1.06 - uRust, n);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uRustCol * (0.65 + 0.6 * ptNoise(vRest * 26.0)), ptRust);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uRustCol * (0.65 + 0.6 * ptNoise(rp * 26.0)), ptRust);
   }
 }
 `;
@@ -154,7 +155,7 @@ function paintShader(mat, S) {
   const u = {
     uStripeCol: { value: new THREE.Color(st ? S.stripes : 0) }, uStripe: { value: new THREE.Vector4(0.1, 0.28, S.H * 0.2, st ? 1 : 0) },
     uBandCol: { value: new THREE.Color(band ? S.band : 0) }, uBand: { value: new THREE.Vector4(by[0], by[1], S.W * 0.3, band ? 1 : 0) },
-    uRustCol: { value: new THREE.Color(0x7a3f1d) }, uRust: { value: rust },
+    uRustCol: { value: new THREE.Color(S.rustCol ?? 0x7a3f1d) }, uRust: { value: rust }, uRustScale: { value: S.rustScale || 1 },
   };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
@@ -228,6 +229,51 @@ function wheelGeos(S) {
   rim.push(tint(new THREE.CylinderGeometry(ri * 0.26, ri * 0.3, w * 0.16, 14).rotateZ(HP).translate(w * 0.3, 0, 0), 0xdddddd));
   return { tire, rim: merge(rim), w };
 }
+
+// a dented, rusty wreck for the landing field: the same body shapes as the cars, merged into one static mesh.
+// Fits a 1.8 x 1.3 x 4.0 box centred on the origin (the prop's collider).
+export function junkCarGeo(seed = 5) {
+  const S = { L: 4.0, W: 1.8, H: 0.62, clear: 0.22, r: 0.32, tw: 0.76, wz: [-1.3, 1.3], cab: [-1.15, 0.55, 0.46, 0.42, 0.55, 0.14], nose: 0.13, tail: 0.08 };
+  const F = shapeFns(S), ze = F.hl * 0.985, r = rng(seed);
+  const body = join([surface(F.body, -ze, ze, 30, 0, TAU, 26, true), cap(F.body, ze, 26, true), cap(F.body, -ze, 26, false)]);
+  const cabin = surface(F.cabin, F.z0, F.z1, 14, 0, TAU, 22, true);
+  // dents: push the shell in around a few points
+  const dents = [[0.7, 0.25, 1.9, 0.5, 0.2], [-0.2, 0.75, -0.3, 0.55, 0.14], [-0.9, 0.0, 0.6, 0.6, 0.16], [0.4, 0.3, -1.8, 0.45, 0.15]];
+  const dent = g => {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      for (const [dx, dy, dz, rad, depth] of dents) {
+        const d = Math.hypot(x - dx, y - dy, z - dz);
+        if (d < rad) { const k = depth * (1 - d / rad) ** 2 * (0.7 + 0.6 * r()); x -= Math.sign(dx || x) * k * 0.6; y -= k * (dy > 0.5 ? 1 : 0.4); z -= Math.sign(dz) * k * 0.5; }
+      }
+      p.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const parts = [];
+  // paint on the body, dark empty windows with a painted roof
+  parts.push(tint(dent(body).toNonIndexed(), 0xffffff));
+  const cab = dent(cabin).toNonIndexed(), cp = cab.attributes.position, cc = new Float32Array(cp.count * 3);
+  for (let i = 0; i < cp.count; i++) { const roof = cp.getY(i) > F.hh + F.ch * 0.82; const v = roof ? 1 : 0.13; cc[i * 3] = cc[i * 3 + 1] = cc[i * 3 + 2] = v; }
+  cab.setAttribute('color', new THREE.BufferAttribute(cc, 3)); parts.push(cab);
+  // bumpers and wheels (one tyre flat)
+  for (const sz of [1, -1]) parts.push(tint(new THREE.BoxGeometry(S.W * 0.62, 0.14, 0.12).translate(0, F.yBot(sz * ze) + 0.16, sz * (ze + 0.02)), 0x3b3d42));
+  let wi = 0;
+  for (const wz of S.wz) for (const sx of [1, -1]) {
+    const flat = wi++ === 1, rr = S.r * (flat ? 0.86 : 1);
+    parts.push(tint(new THREE.CylinderGeometry(rr, rr, 0.24, 16).rotateZ(HP).translate(sx * S.tw, F.yW - (S.r - rr), wz), 0x1b1b1e));
+    parts.push(tint(new THREE.CylinderGeometry(rr * 0.55, rr * 0.55, 0.25, 12).rotateZ(HP).translate(sx * S.tw, F.yW - (S.r - rr), wz), 0x6b6258));
+  }
+  const g = merge(parts);
+  // shift so the wheels touch the bottom of the box
+  g.computeBoundingBox();
+  g.translate(0, -0.65 - g.boundingBox.min.y, 0);
+  g.setAttribute('aRest', new THREE.BufferAttribute(g.attributes.position.array.slice(), 3));
+  return g;
+}
+export { paintShader };
 
 let sharedTex = null;
 const flipName = (n, back) => (n === 1 ? '' : n === 2 ? 'DOUBLE ' : n === 3 ? 'TRIPLE ' : `${n}× `) + (back ? 'BACKFLIP' : 'FRONTFLIP');
@@ -341,7 +387,7 @@ export class Car {
       bg.geo.translate(-bc.x, -bc.y, -bc.z);
       const bm = mesh(bg.geo, trim);
       bm.position.copy(bc);
-      const plate = mesh(new THREE.BoxGeometry(0.42, 0.12, 0.012), this.plateMat || (this.plateMat = this.mat(new THREE.MeshStandardMaterial({ map: TX.plate ? TX.plate() : null, color: 0xf2f0e6, roughness: 0.5 }))), bm, false);
+      const plate = mesh(new THREE.BoxGeometry(0.42, 0.12, 0.012), this.plateMat || (this.plateMat = this.mat(new THREE.MeshStandardMaterial({ map: sharedTex.plate || (sharedTex.plate = TX.plate()), roughness: 0.5 }))), bm, false);
       plate.position.copy(bg.plate).sub(bc);
       this.part(sz > 0 ? 'bumperF' : 'bumperR', bm, { hp: 14, mass: 12, half: [bs.x / 2, Math.max(0.06, bs.y / 2), Math.max(0.06, bs.z / 2)] });
       if (!bg.plateOK) plate.visible = false;
@@ -780,6 +826,8 @@ export class Car {
     this.scene.remove(this.group);
     for (const list of [this.debris, this.ragdoll]) for (const d of list) this.scene.remove(d.obj);
     for (const g of this.geos) g.dispose();
+    const free = o => o.traverse(c => { if (c.geometry) c.geometry.dispose(); });
+    free(this.group); for (const list of [this.debris, this.ragdoll]) for (const d of list) free(d.obj);
     for (const m of this.mats) m.dispose();
     this.debris = []; this.ragdoll = []; this.rb = null; this.rw = null;
   }

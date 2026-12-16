@@ -9,7 +9,25 @@ const gainNode = v => { const g = ac.createGain(); g.gain.value = v; return g; }
 function shaper(k) { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; }
 function loopNoise() { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.start(ac.currentTime, Math.random() * 1.5); return s; }
 
+// iPhones mute Web Audio when the ring/silent switch is on. Asking for a "playback" audio session
+// (Safari 16.4+), or keeping a silent <audio> element looping (older iOS), lets the game be heard anyway.
+let silentEl = null;
+function iosPlayback() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
+  if (!silentEl) {
+    const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+    b.fill(128, 44);
+    silentEl = document.createElement('audio');
+    silentEl.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+    silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.setAttribute('x-webkit-airplay', 'deny');
+  }
+  if (silentEl.paused && !document.hidden) silentEl.play().catch(() => {});
+}
+
 export function unlock() {
+  if (soundOn || musicOn) iosPlayback();
   if (!ac) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -17,21 +35,52 @@ export function unlock() {
     comp = ac.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.25;
     out = gainNode(soundOn ? 1 : 0); comp.connect(out); out.connect(ac.destination);
-    slowLP = biquad('lowpass', 20000, 0.5); slowLP.connect(comp);
+    // phone speakers can't play bass: cut it steeply before the compressor so it doesn't squash
+    // the part they can play, and lift the presence range a little. Computers keep the low end.
+    const phone = matchMedia('(pointer: coarse)').matches;
+    const pre = gainNode(phone ? 1.25 : 1);
+    if (phone) {
+      const h1 = biquad('highpass', 210, 0.75), h2 = biquad('highpass', 210, 0.75), pres = biquad('peaking', 2600, 0.9, 4), sh = biquad('highshelf', 6500, 0.7, -3);
+      pre.connect(h1); h1.connect(h2); h2.connect(pres); pres.connect(sh); sh.connect(comp);
+    } else { const h = biquad('highpass', 35, 0.7); pre.connect(h); h.connect(comp); }
+    slowLP = biquad('lowpass', 20000, 0.5); slowLP.connect(pre);
     sfx = gainNode(1); sfx.connect(slowLP);
-    mus = gainNode(0); mus.connect(comp);
+    mus = gainNode(0); mus.connect(pre);
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // iOS only starts audio after a sound plays inside a tap
     const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
     buildEngine();
     setInterval(schedule, 30);
-    document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (soundOn) ac.resume().catch(() => {}); });
+    document.addEventListener('visibilitychange', () => {
+      if (!ac) return;
+      if (document.hidden) { ac.suspend(); if (silentEl) silentEl.pause(); } else if (soundOn) ac.resume().catch(() => {});
+    });
   }
   if (ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {});
   applyMusic();
 }
 
+// loudness of everything coming out, 0..1 (used by the automated tests)
+let an = null, anBuf = null;
+export function meter() {
+  if (!ac) return -1;
+  if (!an) { an = ac.createAnalyser(); an.fftSize = 2048; anBuf = new Float32Array(an.fftSize); out.connect(an); }
+  an.getFloatTimeDomainData(anBuf);
+  let s = 0; for (const x of anBuf) s += x * x;
+  return Math.sqrt(s / anBuf.length);
+}
+
+export const state = () => (ac ? ac.state : 'none');
+// share of the output's energy that phone speakers can play (250 Hz to 5 kHz), for the tests
+export function phoneShare() {
+  if (!an) meter();
+  if (!an) return -1;
+  const f = new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(f);
+  let all = 0, mid = 0; const hz = ac.sampleRate / an.fftSize;
+  for (let i = 1; i < f.length; i++) { const e = 10 ** (f[i] / 10), fr = i * hz; all += e; if (fr >= 250 && fr <= 5000) mid += e; }
+  return all > 0 ? mid / all : 0;
+}
 export function setSound(on) { soundOn = on; if (out) out.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.02); }
 export function setMusic(on) { musicOn = on; applyMusic(); }
 export function setDuck(v) { duck = v; applyMusic(); }

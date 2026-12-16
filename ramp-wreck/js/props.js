@@ -4,6 +4,7 @@ import * as TX from './textures.js';
 import { PROPS } from './data.js';
 import { rng, merge, tint } from './geo.js';
 import { GR, groups } from './world.js';
+import { junkCarGeo, paintShader } from './car.js';
 
 // where everything stands: clusters that get further apart down the field
 export function propLayout() {
@@ -47,37 +48,27 @@ function coneGeo() {
   cone.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return merge([cone, tint(new THREE.BoxGeometry(0.46, 0.06, 0.46).translate(0, -0.32, 0), 0xd9520c)]);
 }
-function junkGeo() {
-  const parts = [], box = (w, h, d, x, y, z, c) => parts.push(tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c));
-  box(1.8, 0.62, 4.0, 0, -0.2, 0, 0xffffff);
-  box(1.62, 0.5, 1.9, 0, 0.36, -0.25, 0x30363d);
-  box(1.5, 0.06, 1.7, 0, 0.63, -0.25, 0xd8d8d8);
-  box(1.84, 0.18, 0.22, 0, -0.42, 2.02, 0x4a4a4a); box(1.84, 0.18, 0.22, 0, -0.42, -2.02, 0x4a4a4a);
-  for (const x of [-0.8, 0.8]) for (const z of [-1.3, 1.3]) parts.push(tint(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 14).rotateZ(Math.PI / 2).translate(x, -0.32, z), 0x18181a));
-  return merge(parts);
-}
-
 let assets = null;
 export function propAssets() {
   if (assets) return assets;
   const cap = new THREE.MeshStandardMaterial({ color: 0x3a3d44, metalness: 0.6, roughness: 0.45 });
   const barrel = new THREE.CylinderGeometry(0.31, 0.31, 0.92, 20);
   assets = {
-    geo: { crate: new THREE.BoxGeometry(0.9, 0.9, 0.9), barrel, boom: barrel, tire: new THREE.TorusGeometry(0.32, 0.155, 10, 24).rotateX(Math.PI / 2), cone: coneGeo(), junk: junkGeo() },
+    geo: { crate: new THREE.BoxGeometry(0.9, 0.9, 0.9), barrel, boom: barrel, tire: new THREE.TorusGeometry(0.32, 0.155, 10, 24).rotateX(Math.PI / 2), cone: coneGeo(), junk: junkCarGeo() },
     mat: {
       crate: new THREE.MeshStandardMaterial({ map: TX.crate(), roughness: 0.85 }),
       barrel: [new THREE.MeshStandardMaterial({ map: TX.barrel(false), metalness: 0.35, roughness: 0.42 }), cap, cap],
       boom: [new THREE.MeshStandardMaterial({ map: TX.barrel(true), metalness: 0.3, roughness: 0.42 }), cap, cap],
       tire: new THREE.MeshStandardMaterial({ color: 0x1e1e22, roughness: 0.88 }),
       cone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
-      junk: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.3 }),
+      junk: paintShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.35 }), { rust: 0.38, rustCol: 0xd8823f, rustScale: 1.6, W: 1.8, H: 0.62 }),
     },
   };
   return assets;
 }
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _z = new THREE.Vector3(0, 0, 0), _y = new THREE.Vector3(0, 1, 0);
-const RUST = ['#8a4b2a', '#6d5a4a', '#7b3f2c', '#5d6b70', '#9c6a3a', '#5a4636'];
+const RUST = ['#5b7a8c', '#8c7b5a', '#5f7d5a', '#9c4a3a', '#7a746a', '#a89a7a', '#4f5f80'];
 
 export class Props {
   constructor(scene) {
