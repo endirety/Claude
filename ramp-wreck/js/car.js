@@ -216,6 +216,23 @@ function bumperGeo(S, F, sz) {
 }
 const smoothstep = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
+// nitro flame: two glowing cones pointing back out of the exhaust, fading out towards the tip
+const FLAME_MATS = [];
+function flameMesh() {
+  if (!FLAME_MATS.length) for (const c of [0x2f4dff, 0xbfe0ff]) FLAME_MATS.push(new THREE.MeshBasicMaterial({ color: c, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, fog: false }));
+  const g = new THREE.Group();
+  [[0.12, 1.25, 0], [0.065, 0.7, 1]].forEach(([r, len, m]) => {
+    const geo = new THREE.ConeGeometry(r, len, 14, 5, true).rotateX(-HP).translate(0, 0, -len / 2);
+    const p = geo.attributes.position, col = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) { const t = clamp(-p.getZ(i) / len, 0, 1); col.set([1, 1, 1, (1 - t) ** 1.5], i * 4); }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const fm = new THREE.Mesh(geo, FLAME_MATS[m]); fm.renderOrder = 7; fm.frustumCulled = false;
+    g.add(fm);
+  });
+  g.visible = false;
+  return g;
+}
+
 function wheelGeos(S) {
   const big = !!S.soft, r = S.r, w = r * (big ? 0.8 : 0.62), ri = r * (big ? 0.56 : 0.66);
   const prof = [[ri, -w * 0.46], [r * 0.9, -w / 2], [r * 0.975, -w * 0.43], [r, -w * 0.3], [r, w * 0.3], [r * 0.975, w * 0.43], [r * 0.9, w / 2], [ri, w * 0.46]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -445,6 +462,7 @@ export class Car {
     }
     this.exhaust = new THREE.Vector3(-hw * 0.5, F.yBot(-ze) + 0.06, -ze - 0.08);
     { const ex = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 10).rotateX(HP), trim); ex.position.copy(this.exhaust).z += 0.08; }
+    this.flame = flameMesh(); this.flame.position.copy(this.exhaust).z -= 0.02; root.add(this.flame);
 
     // mirrors
     for (const sx of [1, -1]) {
@@ -473,8 +491,10 @@ export class Car {
     // inside: seats, dashboard, steering wheel and the crash-test dummy
     const zSeat = Math.min(z1 - fs - 0.38, (z0 + z1) / 2 + 0.25), xSeat = F.wPlan(zSeat) * 0.36, ySeat = F.yTop(zSeat) - 0.16;
     const seatGeo = new THREE.CapsuleGeometry(0.17, 0.3, 4, 10); seatGeo.scale(1, 1, 0.36);
+    // seat backs stay under the glass: low sports cars get shorter ones
+    const zt = zSeat - 0.32, yMax = F.yTop(zt) - 0.06 + F.cabH(zt) - 0.08, kS = clamp((yMax - ySeat + 0.02) / 0.64, 0.45, 1);
     for (const sx of [1, -1]) {
-      const s = mesh(seatGeo, dark, root, false); s.position.set(sx * xSeat, ySeat + 0.3, zSeat - 0.27); s.rotation.x = -0.15;
+      const s = mesh(seatGeo, dark, root, false); s.position.set(sx * xSeat, ySeat - 0.02 + 0.32 * kS, zSeat - 0.27); s.rotation.x = -0.15; s.scale.y = kS;
       const c = mesh(new THREE.BoxGeometry(0.36, 0.1, 0.4), dark, root, false); c.position.set(sx * xSeat, ySeat + 0.02, zSeat - 0.05);
     }
     { const zd = z1 - fs * 0.55 - 0.05, d = mesh(new THREE.BoxGeometry(F.wPlan(zd) * 1.22, 0.12, 0.26), dark, root, false); d.position.set(0, F.yTop(zd) + 0.03, zd); }
@@ -495,7 +515,7 @@ export class Car {
         const t = new THREE.Mesh(wg.tire, rubber), r = new THREE.Mesh(wg.rim, rimMat);
         t.castShadow = r.castShadow = true; t.receiveShadow = true;
         spinner.add(t, r); if (sx < 0) spinner.scale.x = -1;
-        const w = { x: sx * S.tw, z: wz, ya: F.yW + this.su.ls, l: this.su.ls, spin: 0, ang: 0, pivot, spinner, off: false, contact: false, col: null, front: iz === 1 };
+        const w = { x: sx * S.tw, z: wz, ya: F.yW + this.su.ls, l: this.su.ls, spin: 0, ang: 0, pivot, spinner, off: false, contact: false, col: null, front: iz === 1, cp: new THREE.Vector3(), cn: new THREE.Vector3(0, 1, 0), slip: 0, load: 0 };
         pivot.position.set(w.x, w.ya - w.l, w.z);
         this.wheels.push(w);
         w.part = this.part(`wheel${this.wheels.length}`, pivot, { hp: 26, mass: S.soft ? 90 : 22, kind: 'wheel', wheel: w });
@@ -583,7 +603,7 @@ export class Car {
       const hit = this.rw.castRayAndGetNormal(this.ray, maxL, true, undefined, filter, undefined, rb);
       if (!hit) { w.contact = false; w.l += (su.L0 - w.l) * Math.min(1, dt * 12); w.spin *= Math.exp(-dt * 0.4); continue; }
       const d = hit.timeOfImpact, l = Math.max(d - S.r, su.lmin);
-      w.contact = true; w.l = l; grounded++;
+      w.contact = true; w.l = l; grounded++; w.slip = 0;
       const P = _b.copy(o).addScaledVector(up, -d);
       const vp = rb.velocityAtPoint({ x: P.x, y: P.y, z: P.z });
       const u = -(vp.x * up.x + vp.y * up.y + vp.z * up.z); // compression speed
@@ -593,6 +613,7 @@ export class Car {
       if (d - S.r < su.lmin) scrape = 1;
       // tyre grip along the ground
       const n = _c.set(hit.normal.x, hit.normal.y, hit.normal.z);
+      w.cp.copy(P); w.cn.copy(n); w.load = Fs / (m * GRAVITY * 0.25);
       const fg = _d.copy(fw).addScaledVector(n, -fw.dot(n));
       if (fg.lengthSq() < 1e-6) { const J0 = Fs * dt; rb.applyImpulseAtPoint({ x: up.x * J0, y: up.y * J0, z: up.z * J0 }, { x: P.x, y: P.y, z: P.z }, true); continue; }
       fg.normalize();
@@ -602,6 +623,7 @@ export class Car {
       const jLat = clamp(-vLat * mE * 0.9, -maxJ, maxJ);
       const brake = this.touched ? 0.55 : 0.03;
       const jLong = -Math.sign(vLong) * Math.min(Math.abs(vLong) * mE, brake * Fs * dt);
+      w.slip = Math.hypot(vLat, this.touched ? vLong : 0);
       const J = Fs * dt;
       rb.applyImpulseAtPoint({ x: up.x * J + sg.x * jLat + fg.x * jLong, y: up.y * J + sg.y * jLat + fg.y * jLong, z: up.z * J + sg.z * jLat + fg.z * jLong }, { x: P.x, y: P.y, z: P.z }, true);
       w.spin = vLong / S.r;
@@ -815,6 +837,13 @@ export class Car {
     if (this.rb) {
       const t = this.rb.translation(), q = this.rb.rotation();
       this.group.position.set(t.x, t.y, t.z); this.group.quaternion.set(q.x, q.y, q.z, q.w);
+    }
+    const fl = this.flame;
+    fl.visible = !!this.boosting;
+    if (fl.visible) {
+      const R = Math.random, len = 0.8 + R() * 0.45;
+      fl.scale.set(0.85 + R() * 0.3, 0.85 + R() * 0.3, len);
+      fl.children[1].scale.z = 0.75 + R() * 0.35;
     }
     for (const w of this.wheels) {
       if (w.off) continue;

@@ -44,12 +44,28 @@ function layer(tex, additive, max) {
   return { geo, mesh, iPos, iCol, iSR, max };
 }
 
+// tyre marks: a ring buffer of dark quads laid on the ground behind skidding wheels
+const SK_MAX = 1200;
+function skidLayer() {
+  const geo = new THREE.BufferGeometry();
+  const pos = new THREE.BufferAttribute(new Float32Array(SK_MAX * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  const col = new THREE.BufferAttribute(new Float32Array(SK_MAX * 16), 4).setUsage(THREE.DynamicDrawUsage);
+  const idx = new Uint16Array(SK_MAX * 6);
+  for (let i = 0; i < SK_MAX; i++) { const v = i * 4; idx.set([v, v + 2, v + 1, v + 1, v + 2, v + 3], i * 6); }
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.setAttribute('position', pos); geo.setAttribute('color', col);
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 2;
+  return { geo, mesh, pos, col, n: 0, head: 0, prev: new Map() };
+}
+
 const C = h => new THREE.Color(h);
 const COL = {
   smoke0: C('#4a4642'), smoke1: C('#9c958c'), dark0: C('#1d1b1a'), dark1: C('#5a5550'),
   dust0: C('#d8b48a'), dust1: C('#e8d2b4'), fire0: C('#ffe08a'), fire1: C('#ff3d0f'),
   spark0: C('#fff6c8'), spark1: C('#ff8a1c'), nitro0: C('#d8ecff'), nitro1: C('#5a3cff'),
-  white: C('#ffffff'),
+  haze0: C('#8fa4c4'), haze1: C('#c9cfd8'), skid: C('#2a211b'), white: C('#ffffff'),
 };
 const R = Math.random, rs = (a = 1) => (R() - 0.5) * 2 * a;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
@@ -68,6 +84,7 @@ export class FX {
     this.shardMesh.count = 0; this.shardMesh.frustumCulled = false; this.shardMesh.castShadow = true;
     scene.add(this.shardMesh);
     this.shards = [];
+    this.sk = skidLayer(); scene.add(this.sk.mesh);
     this.popBox = document.getElementById('pops'); this.pops = [];
     this.trauma = 0; this.time = 0;
   }
@@ -97,9 +114,38 @@ export class FX {
   }
   flame(pos, back, vel) {
     for (let i = 0; i < 3; i++) {
-      const sp = 7 + R() * 5;
-      this.p(1, pos.x + rs(0.05), pos.y + rs(0.05), pos.z + rs(0.05), vel.x + back.x * sp + rs(0.8), vel.y + back.y * sp + rs(0.8), vel.z + back.z * sp + rs(0.8), 0.12 + R() * 0.08, 0.55 + R() * 0.25, 0.12, COL.nitro0, COL.nitro1, 0.95, 4, 0);
+      const sp = 9 + R() * 6;
+      this.p(1, pos.x + rs(0.04), pos.y + rs(0.04), pos.z + rs(0.04), vel.x + back.x * sp + rs(0.7), vel.y + back.y * sp + rs(0.7), vel.z + back.z * sp + rs(0.7), 0.12 + R() * 0.1, 0.42 + R() * 0.2, 0.1, COL.nitro0, COL.nitro1, 0.7, 4, 0);
     }
+    // a lingering heat haze of blue-grey puffs
+    if (R() < 0.35) this.p(0, pos.x, pos.y, pos.z, vel.x * 0.85 + back.x * 3 + rs(0.5), vel.y * 0.85 + back.y * 3 + 0.6, vel.z * 0.85 + back.z * 3 + rs(0.5), 0.7 + R() * 0.5, 0.5, 1.8, COL.haze0, COL.haze1, 0.22, 1.2, -0.2);
+  }
+  // a soft puff of dust kicked up by a sliding tyre
+  trail(pos, vel, k = 1) {
+    this.p(0, pos.x + rs(0.15), pos.y + 0.15, pos.z + rs(0.15), vel.x * 0.25 + rs(0.8), 0.5 + R() * 1.2 * k, vel.z * 0.25 + rs(0.8), 1.1 + R() * 1.1, 0.5 + 0.4 * k, (2 + R() * 1.6) * (0.6 + 0.4 * k), COL.dust0, COL.dust1, 0.42 * k, 1.6, 0.25);
+  }
+  // lay a strip of tyre mark: key names the wheel, side is the axle direction along the ground;
+  // a = 0 lifts the tyre and starts a new strip next time
+  skid(key, p, side, width, a) {
+    const K = this.sk, pv = K.prev.get(key);
+    if (!p || a <= 0.02) { if (pv) K.prev.delete(key); return; }
+    const hw = width * 0.5;
+    if (!pv) { K.prev.set(key, { x: p.x, y: p.y, z: p.z, sx: side.x * hw, sy: side.y * hw, sz: side.z * hw, a }); return; }
+    const d = Math.hypot(p.x - pv.x, p.y - pv.y, p.z - pv.z);
+    if (d < 0.22) return;
+    if (d > 3) { K.prev.set(key, { x: p.x, y: p.y, z: p.z, sx: side.x * hw, sy: side.y * hw, sz: side.z * hw, a }); return; }
+    const i = K.head, P = K.pos.array, Cc = K.col.array, o = i * 12, sx = side.x * hw, sy = side.y * hw, sz = side.z * hw, lift = 0.03;
+    P[o] = pv.x - pv.sx; P[o + 1] = pv.y - pv.sy + lift; P[o + 2] = pv.z - pv.sz;
+    P[o + 3] = pv.x + pv.sx; P[o + 4] = pv.y + pv.sy + lift; P[o + 5] = pv.z + pv.sz;
+    P[o + 6] = p.x - sx; P[o + 7] = p.y - sy + lift; P[o + 8] = p.z - sz;
+    P[o + 9] = p.x + sx; P[o + 10] = p.y + sy + lift; P[o + 11] = p.z + sz;
+    const c = i * 16, mk = COL.skid;
+    for (let v = 0; v < 4; v++) { Cc[c + v * 4] = mk.r; Cc[c + v * 4 + 1] = mk.g; Cc[c + v * 4 + 2] = mk.b; Cc[c + v * 4 + 3] = v < 2 ? pv.a : a; }
+    K.pos.addUpdateRange(o, 12); K.col.addUpdateRange(c, 16);
+    K.pos.needsUpdate = true; K.col.needsUpdate = true;
+    K.head = (i + 1) % SK_MAX; K.n = Math.min(SK_MAX, K.n + 1);
+    K.geo.setDrawRange(0, K.n * 6);
+    pv.x = p.x; pv.y = p.y; pv.z = p.z; pv.sx = sx; pv.sy = sy; pv.sz = sz; pv.a = a;
   }
   explosion(pos, scale = 1) {
     this.fire(pos, 26, 1.6 * scale);
@@ -137,6 +183,7 @@ export class FX {
     for (const p of this.pops) p.el.remove();
     this.pops.length = 0; this.trauma = 0;
     for (const L of this.layers) L.geo.instanceCount = 0;
+    this.sk.n = 0; this.sk.head = 0; this.sk.prev.clear(); this.sk.geo.setDrawRange(0, 0);
   }
 
   update(dt, cam, W, H) {

@@ -195,6 +195,14 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .pop.part { font-size: 21px; color: #fff; text-shadow: 0 2px 0 #2b2b33, 0 3px 9px rgba(0, 0, 0, .6); }
 .pop.boom { font-size: 36px; color: #ff7a33; text-shadow: 0 3px 0 #5e1200, 0 5px 14px rgba(0, 0, 0, .5); }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+/* screen effects over the 3D view: vignette, nitro glow, hit flash and speed lines */
+#fxo, #fxo > div, #spd i { position: fixed; inset: 0; pointer-events: none; }
+#vig { background: radial-gradient(ellipse 78% 72% at 50% 50%, transparent 58%, rgba(12, 6, 16, .46) 100%); opacity: 0; transition: opacity .8s; }
+#vig.on { opacity: 1; }
+#vigB { background: radial-gradient(ellipse 80% 74% at 50% 52%, transparent 52%, rgba(64, 112, 255, .42) 100%); opacity: 0; will-change: opacity; }
+#vigR { background: radial-gradient(ellipse 76% 70% at 50% 50%, transparent 42%, rgba(255, 36, 8, .55) 100%); opacity: 0; will-change: opacity; }
+#spd { opacity: 0; will-change: opacity; }
+#spd i { background: center / 100% 100% no-repeat; opacity: 0; }
 #fade { position: fixed; inset: 0; background: #0d0b12; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 40; }
 #fade.on { opacity: 1; }
 
@@ -235,6 +243,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="fxo"><div id="vig"></div><div id="vigB"></div><div id="vigR"></div><div id="spd"><i></i><i></i><i></i></div></div>
 
 <div id="garage" class="screen hidden">
   <div class="topbar">

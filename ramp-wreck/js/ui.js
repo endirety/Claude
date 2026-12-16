@@ -28,6 +28,24 @@ export const ICON = {
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
 
+function speedLines(seed) {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  let r = seed;
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  g.translate(256, 256);
+  for (let i = 0; i < 70; i++) {
+    const a = rnd() * Math.PI * 2, r0 = 150 + rnd() * 80, r1 = 372, w = 1 + rnd() * 3, al = 0.22 + rnd() * 0.5;
+    g.save(); g.rotate(a);
+    const grd = g.createLinearGradient(r0, 0, r1, 0);
+    grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.4, `rgba(255,255,255,${al})`); grd.addColorStop(1, `rgba(255,255,255,${al})`);
+    g.fillStyle = grd;
+    g.beginPath(); g.moveTo(r0, 0); g.lineTo(r1, -w); g.lineTo(r1, w); g.closePath(); g.fill();
+    g.restore();
+  }
+  return c.toDataURL();
+}
+
 export function createUI(h) {
   const el = {
     load: $('load'), loadBar: $('loadBar'), loadTxt: $('loadTxt'),
@@ -39,7 +57,13 @@ export function createUI(h) {
     rTitle: $('rTitle'), rSub: $('rSub'), rDist: $('rDist'), rRows: $('rRows'), rMul: $('rMul'), rTotal: $('rTotal'),
     bGarage: $('bGarage'), bAgain: $('bAgain'), flash: $('flash'), fade: $('fade'),
     goalList: $('goalList'), goal: $('goal'), goalTxt: $('goalTxt'), goalCash: $('goalCash'),
+    vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'),
   };
+  // speed-line frames: thin streaks round the screen edge, cycled to flicker
+  const spdI = [...el.spd.children];
+  spdI.forEach((d, i) => { d.style.backgroundImage = `url(${speedLines(7 + i * 131)})`; });
+  const fxv = { spd: -1, b: -1, r: -1, i: 0, t: 0 };
+  const setO = (node, key, v) => { if (Math.abs(fxv[key] - v) > 0.008 || (v === 0 && fxv[key] !== 0)) { fxv[key] = v; node.style.opacity = v.toFixed(3); } };
   let tab = 'up', carIdx = 0, save = null;
 
   $('icoCoin').innerHTML = ICON.coin;
@@ -126,6 +150,18 @@ export function createUI(h) {
       if (state !== 'countdown') el.count.classList.add('hidden');
       if (state === 'garage') { tab = tab || 'up'; render(); }
       if (state === 'countdown') { el.bEnd.classList.add('hidden'); el.trick.className = 'trick'; el.goal.classList.remove('show'); }
+      el.vig.classList.toggle('on', state === 'run' || state === 'countdown' || state === 'results');
+      if (state !== 'run') this.speedFx(0, 0, 0);
+    },
+    // speed lines (0..1), nitro glow (0..1) and red hit flash (0..1)
+    speedFx(sp, boost, hurt) {
+      const a = Math.min(0.9, sp * 0.55 + boost * 0.5);
+      setO(el.spd, 'spd', a); setO(el.vigB, 'b', Math.min(1, boost * 0.85)); setO(el.vigR, 'r', Math.min(1, hurt * hurt * 1.1));
+      const now = performance.now();
+      if (a > 0.01 && now - fxv.t > 50) {
+        fxv.t = now; const k = (fxv.i + 1 + (Math.random() < 0.5 ? 1 : 0)) % 3;
+        spdI[fxv.i].style.opacity = 0; spdI[k].style.opacity = 1; fxv.i = k;
+      }
     },
     render(s) { save = s; render(); },
     flashCash() { el.gCash.parentElement.classList.remove('bump'); void el.gCash.offsetWidth; el.gCash.parentElement.classList.add('bump'); },
