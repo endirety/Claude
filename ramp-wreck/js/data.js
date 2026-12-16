@@ -1,0 +1,77 @@
+// Game data: upgrades, cars, props, economy and the save file.
+
+export const GRAVITY = 12; // a bit stronger than Earth so jumps feel punchy
+
+export const nitroTime = l => 1.2 + l * 0.45;
+// tower: drop-in height before the runway; kick: kicker lip height; angle: lip angle
+export const rampSpec = l => ({ tower: l ? 4 + l * 4 : 0, kick: 2.6 + l * 0.85, angle: (25 + l * 1.3) * Math.PI / 180 });
+
+export const UPS = [
+  { id: 'engine', name: 'Engine', max: 10, base: 60, k: 1.55, info: l => l ? `+${l * 12}% top speed` : 'Stock engine' },
+  { id: 'nitro', name: 'Nitro', max: 10, base: 80, k: 1.55, info: l => `${nitroTime(l).toFixed(1)} s of boost` },
+  { id: 'ramp', name: 'Mega ramp', max: 10, base: 100, k: 1.62, info: l => { const r = rampSpec(l); return (r.tower ? `${r.tower} m tower, ` : 'No tower, ') + `${r.kick.toFixed(1)} m kicker`; } },
+  { id: 'wings', name: 'Wings', max: 8, base: 150, k: 1.7, info: l => l ? `${Math.round(l * 3.5)}% lift in the air` : 'Glide farther' },
+  { id: 'sponsor', name: 'Sponsors', max: 10, base: 120, k: 1.7, info: l => `Cash ×${(1 + l * 0.15).toFixed(2)}` },
+];
+export const upCost = (u, l) => Math.round(u.base * u.k ** l / 5) * 5;
+
+// Car shapes. Local frame: x right, y up, z forward, origin at the body centre.
+// cab: [rear z, front z, height, rear slant, front slant, inset]
+export const CARS = [
+  { id: 'hatch', name: 'Rust Bucket', price: 0, mult: 1, speed: 26, acc: 7, mass: 1100, frag: 1.15,
+    L: 3.9, W: 1.72, H: 0.62, clear: 0.26, r: 0.32, tw: 0.74, wz: [-1.28, 1.24],
+    cab: [-1.85, 0.55, 0.66, 0.18, 0.62, 0.16], nose: 0.16, tail: 0.05,
+    paint: 0xe0573b, trim: 0x2f3138, rim: 0xc8ccd2, lamp: 'round', tailLamp: 'square', rust: 0.3 },
+  { id: 'pickup', name: 'Hauler', price: 600, mult: 1.25, speed: 28, acc: 7.5, mass: 1800, frag: 0.95,
+    L: 5.2, W: 1.95, H: 0.78, clear: 0.36, r: 0.42, tw: 0.84, wz: [-1.75, 1.6],
+    cab: [-0.75, 0.85, 0.78, 0.08, 0.4, 0.1], nose: 0.12, tail: 0, bed: true,
+    paint: 0x2f6fd6, trim: 0xc9ced6, rim: 0xe6e8ec, lamp: 'rect', tailLamp: 'tall' },
+  { id: 'muscle', name: 'Thunder V8', price: 2500, mult: 1.5, speed: 35, acc: 9, mass: 1500, frag: 1,
+    L: 4.8, W: 1.9, H: 0.6, clear: 0.2, r: 0.36, tw: 0.82, wz: [-1.55, 1.5],
+    cab: [-1.25, 0.35, 0.55, 0.55, 0.6, 0.14], nose: 0.1, tail: 0.06, stripes: 0x17161b, scoop: true,
+    paint: 0xf2bf12, trim: 0xd5d9de, rim: 0x2a2a30, lamp: 'quad', tailLamp: 'rect' },
+  { id: 'van', name: 'Party Van', price: 7000, mult: 2, speed: 29, acc: 7, mass: 2000, frag: 1.2,
+    L: 5.0, W: 1.95, H: 0.95, clear: 0.28, r: 0.38, tw: 0.85, wz: [-1.6, 1.65],
+    cab: [-2.4, 1.45, 0.95, 0.05, 0.65, 0.06], nose: 0.28, tail: 0.03, roof: 0xfbfbf8,
+    paint: 0x47a7d8, trim: 0x2f3138, rim: 0xd4d7dc, lamp: 'rect', tailLamp: 'tall', band: 0xff5fa2, bandY: [-0.07, 0.05] },
+  { id: 'monster', name: 'Mega Mauler', price: 18000, mult: 2.5, speed: 33, acc: 9.5, mass: 2600, frag: 0.85, soft: true,
+    L: 4.2, W: 2.0, H: 0.8, clear: 1.25, r: 0.95, tw: 1.25, wz: [-1.55, 1.55],
+    cab: [-0.65, 0.8, 0.72, 0.08, 0.35, 0.1], nose: 0.14, tail: 0.03, bed: true, lightbar: true,
+    paint: 0x16a59f, trim: 0x232328, rim: 0xf7d23a, lamp: 'round', tailLamp: 'square' },
+  { id: 'comet', name: 'Comet GT', price: 45000, mult: 3.2, speed: 44, acc: 12, mass: 1350, frag: 1, nb: 1.3,
+    L: 4.5, W: 1.98, H: 0.5, clear: 0.14, r: 0.36, tw: 0.86, wz: [-1.45, 1.5],
+    cab: [-1.15, 0.75, 0.46, 0.85, 0.85, 0.16], nose: 0.2, tail: 0.04, spoiler: true,
+    paint: 0xe3261f, trim: 0x1f1f24, rim: 0xd9dce1, lamp: 'slim', tailLamp: 'slim', roof: 0x18181c },
+];
+export const carById = id => CARS.find(c => c.id === id) || CARS[0];
+
+// Smashable things on the landing field. thr: speed change (m/s) that counts as smashed.
+export const PROPS = {
+  crate: { val: 8, thr: 4, mass: 40, size: [0.9, 0.9, 0.9] },
+  barrel: { val: 12, thr: 4.5, mass: 60, size: [0.62, 0.92, 0.62] },
+  boom: { val: 40, thr: 3, mass: 60, size: [0.62, 0.92, 0.62] },
+  tire: { val: 5, thr: 3.5, mass: 15, size: [0.95, 0.32, 0.95] },
+  cone: { val: 3, thr: 2.5, mass: 4, size: [0.45, 0.7, 0.45] },
+  junk: { val: 30, thr: 3, mass: 900, size: [1.8, 1.3, 4.0] },
+};
+
+// Cash for each part of a run, before multipliers.
+export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75 };
+
+const KEY = 'ramp-wreck-save-v1';
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2 });
+
+export function loadSave(data) {
+  let d = data && data.up ? data : null;
+  if (!d) { try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; } }
+  const f = freshSave();
+  if (d && typeof d === 'object') {
+    f.cash = Math.max(0, +d.cash || 0); f.best = +d.best || 0; f.runs = +d.runs || 0;
+    f.muted = !!d.muted; f.music = d.music !== false; f.hint = typeof d.hint === 'number' ? d.hint : 2;
+    if (Array.isArray(d.owned)) f.owned = [...new Set(['hatch', ...d.owned.filter(id => CARS.some(c => c.id === id))])];
+    if (f.owned.includes(d.car)) f.car = d.car;
+    for (const u of UPS) f.up[u.id] = Math.min(u.max, Math.max(0, Math.floor(+(d.up && d.up[u.id]) || 0)));
+  }
+  return f;
+}
+export function writeSave(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private browsing */ } }

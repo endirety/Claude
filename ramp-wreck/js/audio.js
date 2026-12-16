@@ -1,0 +1,151 @@
+// Sound, all synthesised with Web Audio. Tuned for phone speakers: most of the energy sits
+// between 250 Hz and 4 kHz, and a compressor keeps everything loud without clipping.
+let ac = null, sfx, mus, comp, out, slowLP, noise, eng = null;
+let soundOn = true, musicOn = true, duck = 1;
+
+const ok = () => ac && ac.state === 'running';
+const biquad = (type, f, q = 0.7, gain = 0) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; return b; };
+const gainNode = v => { const g = ac.createGain(); g.gain.value = v; return g; };
+function shaper(k) { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; }
+function loopNoise() { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.start(ac.currentTime, Math.random() * 1.5); return s; }
+
+export function unlock() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { ac = new AC({ latencyHint: 'interactive' }); } catch (e) { try { ac = new AC(); } catch (e2) { return; } }
+    comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.25;
+    out = gainNode(soundOn ? 1 : 0); comp.connect(out); out.connect(ac.destination);
+    slowLP = biquad('lowpass', 20000, 0.5); slowLP.connect(comp);
+    sfx = gainNode(1); sfx.connect(slowLP);
+    mus = gainNode(0); mus.connect(comp);
+    noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // iOS only starts audio after a sound plays inside a tap
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0);
+    buildEngine();
+    setInterval(schedule, 30);
+    document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (soundOn) ac.resume().catch(() => {}); });
+  }
+  if (ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {});
+  applyMusic();
+}
+
+export function setSound(on) { soundOn = on; if (out) out.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.02); }
+export function setMusic(on) { musicOn = on; applyMusic(); }
+export function setDuck(v) { duck = v; applyMusic(); }
+function applyMusic() { if (mus) mus.gain.setTargetAtTime(musicOn ? 0.3 * duck : 0, ac.currentTime, 0.3); }
+export function setSlowmo(k) { if (slowLP) slowLP.frequency.setTargetAtTime(20000 * (1 - k) + 650 * k, ac.currentTime, 0.05); }
+
+// ---------- engine, wind, nitro and scraping loops ----------
+function buildEngine() {
+  const t = ac.currentTime;
+  const o1 = ac.createOscillator(); o1.type = 'sawtooth';
+  const o2 = ac.createOscillator(); o2.type = 'sawtooth'; o2.detune.value = 14;
+  const o3 = ac.createOscillator(); o3.type = 'square';
+  const mix = gainNode(0.5), sub = gainNode(0.4);
+  o1.connect(mix); o2.connect(mix); o3.connect(sub); sub.connect(mix);
+  // amplitude wobble at the firing rate makes it sound like pistons rather than a buzzer
+  const am = gainNode(0.75), lfo = ac.createOscillator(), lfoG = gainNode(0.3);
+  lfo.connect(lfoG); lfoG.connect(am.gain); mix.connect(am);
+  const shp = ac.createWaveShaper(); shp.curve = shaper(3); shp.oversample = '2x'; am.connect(shp);
+  const hp = biquad('highpass', 110), pk = biquad('peaking', 950, 1.1, 8), lp = biquad('lowpass', 2000, 0.8), g = gainNode(0);
+  shp.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(g); g.connect(sfx);
+  const layer = (type, f, q) => { const n = loopNoise(), b = biquad(type, f, q), gg = gainNode(0); n.connect(b); b.connect(gg); gg.connect(sfx); return [gg, b]; };
+  const [gIntake] = layer('bandpass', 1500, 0.9), [gWind, bWind] = layer('bandpass', 650, 0.5), [gNitro] = layer('highpass', 2200), [gScrape] = layer('bandpass', 3200, 1.6);
+  for (const o of [o1, o2, o3, lfo]) o.start(t);
+  eng = { o1, o2, o3, lfo, lp, g, gIntake, gWind, bWind, gNitro, gScrape };
+}
+// rpm 0..1, throttle 0..1, speed m/s, boost bool, scrape 0..1
+export function engineUpdate(on, rpm, throttle, speed, boost, scrape) {
+  if (!eng || !ok()) return;
+  const t = ac.currentTime, f = 46 + rpm * 165;
+  for (const o of [eng.o1, eng.o2]) o.frequency.setTargetAtTime(f, t, 0.025);
+  eng.o3.frequency.setTargetAtTime(f / 2, t, 0.025); eng.lfo.frequency.setTargetAtTime(f / 2, t, 0.025);
+  eng.lp.frequency.setTargetAtTime(700 + throttle * 1800 + rpm * 1400, t, 0.05);
+  eng.g.gain.setTargetAtTime(on ? 0.11 + throttle * 0.14 : 0, t, 0.07);
+  eng.gIntake.gain.setTargetAtTime(on ? throttle * rpm * 0.06 : 0, t, 0.08);
+  const w = Math.min(1, speed / 75);
+  eng.gWind.gain.setTargetAtTime(w * w * 0.55, t, 0.1); eng.bWind.frequency.setTargetAtTime(380 + w * 900, t, 0.1);
+  eng.gNitro.gain.setTargetAtTime(boost ? 0.22 : 0, t, 0.04);
+  eng.gScrape.gain.setTargetAtTime(Math.min(0.32, scrape), t, 0.04);
+}
+
+// ---------- one-shot sounds ----------
+function env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+function burst(t, dur, peak, type, f, q, dest, sweepTo) {
+  const s = ac.createBufferSource(); s.buffer = noise;
+  const b = biquad(type, f, q); if (sweepTo) b.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain(); env(g, t, 0.004, peak, dur);
+  s.connect(b); b.connect(g); g.connect(dest || sfx);
+  s.start(t, Math.random() * Math.max(0, 1.9 - dur)); s.stop(t + dur + 0.05);
+}
+function tone(t, f0, f1, dur, peak, type, dest, a) {
+  const o = ac.createOscillator(); o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ac.createGain(); env(g, t, a || 0.004, peak, dur);
+  o.connect(g); g.connect(dest || sfx); o.start(t); o.stop(t + dur + 0.05);
+}
+const R = Math.random;
+export const play = {
+  impact(s) { // s: strength 0..1
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 0.12 + s * 0.45, 0.25 + s * 0.8, 'bandpass', 700 + s * 1100, 0.7);
+    burst(t, 0.06, 0.25 + s * 0.4, 'highpass', 2600);
+    tone(t, 170, 55, 0.22 + s * 0.2, 0.3 + s * 0.5);
+    const base = 220 + R() * 380;
+    [1, 2.41, 3.93, 5.87].forEach((r, i) => tone(t, base * r, base * r * 0.985, 0.18 + s * 0.6 / (i + 1), (0.05 + s * 0.12) / (i + 1), 'triangle'));
+    if (s > 0.5) for (let i = 0; i < 6; i++) burst(t + 0.05 + R() * 0.4, 0.05, 0.1 + s * 0.15, 'bandpass', 1500 + R() * 2500, 2);
+  },
+  glass() {
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 0.4, 0.55, 'highpass', 3600);
+    for (let i = 0; i < 12; i++) { const f = 2500 + R() * 3800; tone(t + R() * 0.45, f, f, 0.05 + R() * 0.12, 0.05 + R() * 0.06); }
+  },
+  boom() {
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 1.7, 1, 'lowpass', 2600, 0.7, null, 150);
+    tone(t, 110, 32, 1.1, 0.9);
+    for (let i = 0; i < 14; i++) burst(t + 0.05 + R() * 0.9, 0.04, 0.25, 'bandpass', 900 + R() * 2400, 1.5);
+  },
+  wood() { if (!ok()) return; const t = ac.currentTime; burst(t, 0.14, 0.45, 'bandpass', 720, 1.4); tone(t, 260, 190, 0.09, 0.25, 'triangle'); },
+  thud(s) { if (!ok()) return; const t = ac.currentTime; burst(t, 0.12, 0.2 + s * 0.3, 'lowpass', 700); tone(t, 160, 70, 0.12, 0.2 + s * 0.2); },
+  part() { if (!ok()) return; const t = ac.currentTime; burst(t, 0.28, 0.45, 'bandpass', 1900, 1.2, null, 800); const f = 500 + R() * 400; tone(t, f, f * 0.97, 0.35, 0.12, 'triangle'); },
+  nitro() { if (!ok()) return; const t = ac.currentTime; burst(t, 0.5, 0.55, 'bandpass', 500, 0.8, null, 3400); },
+  click() { if (!ok()) return; tone(ac.currentTime, 1500, 1500, 0.04, 0.14, 'triangle'); },
+  coin() { if (!ok()) return; const t = ac.currentTime; tone(t, 1318.5, 1318.5, 0.09, 0.2, 'square'); tone(t + 0.075, 1760, 1760, 0.32, 0.18, 'square'); burst(t, 0.2, 0.07, 'highpass', 7000); },
+  tick() { if (!ok()) return; tone(ac.currentTime, 2100, 2100, 0.025, 0.08, 'square'); },
+  beep(hi) { if (!ok()) return; const f = hi ? 1320 : 660; tone(ac.currentTime, f, f, hi ? 0.5 : 0.16, 0.22, 'square'); },
+  flip() { if (!ok()) return; const t = ac.currentTime; [880, 1109, 1319, 1760].forEach((f, i) => tone(t + i * 0.055, f, f, 0.14, 0.13, 'triangle')); },
+  record() { if (!ok()) return; const t = ac.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.32, 0.16, 'square')); },
+  deny() { if (!ok()) return; tone(ac.currentTime, 220, 180, 0.18, 0.18, 'square'); },
+  swoosh() { if (!ok()) return; burst(ac.currentTime, 0.32, 0.28, 'bandpass', 800, 1, null, 2600); },
+};
+
+// ---------- music: a looping 8-bar rock groove, scheduled ahead of time ----------
+const BPM = 118, ST = 60 / BPM / 4;
+const mtof = m => 440 * 2 ** ((m - 69) / 12);
+const CHORDS = [[57, 0], [53, 1], [48, 1], [55, 1], [57, 0], [53, 1], [55, 1], [52, 1]]; // Am F C G Am F G E
+const KICK = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0];
+const SNARE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1];
+const BASS = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0];
+const ARP = [0, 1, 2, 1, 0, 2, 1, 2];
+let nextT = 0, stepI = 0;
+function schedule() {
+  if (!ok() || !musicOn) { if (ac) nextT = ac.currentTime + 0.05; return; }
+  if (nextT < ac.currentTime) nextT = ac.currentTime + 0.05;
+  while (nextT < ac.currentTime + 0.15) { musicStep(stepI, nextT); nextT += ST; stepI = (stepI + 1) % 128; }
+}
+function musicStep(i, t) {
+  const s = i % 16, bar = Math.floor(i / 16), [root, maj] = CHORDS[bar];
+  if (KICK[s]) { tone(t, 150, 42, 0.22, 0.85, 'sine', mus); burst(t, 0.02, 0.25, 'highpass', 3000, 0.7, mus); }
+  if (SNARE[s] && !(s === 15 && bar % 2 === 0)) { burst(t, 0.16, 0.42, 'bandpass', 1900, 0.8, mus); tone(t, 210, 160, 0.08, 0.22, 'triangle', mus); }
+  if (s % 2 === 0) burst(t, s % 8 === 6 ? 0.12 : 0.035, 0.16, 'highpass', 7500, 0.8, mus);
+  if (BASS[s]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(root - 12 + (s === 14 ? 12 : 0));
+    const f = biquad('lowpass', 1100, 2), g = ac.createGain(); env(g, t, 0.005, 0.32, ST * 1.8);
+    o.connect(f); f.connect(g); g.connect(mus); o.start(t); o.stop(t + ST * 2);
+  }
+  if (s % 2 === 0) { const iv = maj ? [0, 4, 7] : [0, 3, 7], m = root + 12 + iv[ARP[(s / 2) % 8]]; tone(t, mtof(m), mtof(m), ST * 1.6, 0.06, 'square', mus); }
+}

@@ -1,0 +1,144 @@
+// All textures are painted on canvases at start-up: no image files to download.
+import * as THREE from '../vendor/three.min.js';
+
+let aniso = 4;
+export function setAniso(a) { aniso = a; }
+
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function make(w, h, draw, opt = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = opt.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = aniso;
+  return t;
+}
+// speckles that wrap around the edges so the texture tiles without seams
+function speckle(g, w, h, n, cols, r0, r1, a, seed) {
+  const r = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const x = r() * w, y = r() * h, s = r0 + r() * (r1 - r0);
+    g.globalAlpha = a * (0.5 + r() * 0.5); g.fillStyle = cols[Math.floor(r() * cols.length)];
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+      const X = x + ox, Y = y + oy; if (X < -s || X > w + s || Y < -s || Y > h + s) continue;
+      g.beginPath(); g.ellipse(X, Y, s, s * (0.6 + r() * 0.4), r() * 3, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+export const sand = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#dcae74'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 900, ['#e9c18c', '#cf9f66', '#c9955a', '#f2d09c'], 6, 26, 0.22, 1);
+  speckle(g, w, h, 3500, ['#b98447', '#f5d7a8', '#a8763f'], 0.6, 2.2, 0.5, 2);
+});
+
+export const dirt = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#c08c57'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 700, ['#cf9d68', '#ad7a48', '#b8844f'], 8, 30, 0.25, 3);
+  const r = rng(4);
+  for (const cx of [0.3, 0.7]) {
+    g.fillStyle = 'rgba(90,56,30,.16)'; g.fillRect(cx * w - 26, 0, 52, h);
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(80,50,25,${0.05 + r() * 0.08})`; g.fillRect(cx * w - 26 + r() * 52, 0, 1 + r() * 2, h); }
+  }
+  speckle(g, w, h, 3000, ['#8f633a', '#e0b888'], 0.6, 2, 0.5, 5);
+});
+
+export const deck = () => make(256, 512, (g, w, h) => {
+  g.fillStyle = '#3b3d44'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 2500, ['#4a4c54', '#2e3035', '#55575e'], 0.6, 2.2, 0.6, 6);
+  g.fillStyle = '#ffcc1f'; g.fillRect(6, 0, 9, h); g.fillRect(w - 15, 0, 9, h);
+  g.fillStyle = '#f4f4f0'; g.fillRect(w / 2 - 4, 0, 8, h * 0.5);
+  g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 2);
+});
+
+export const plywood = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#c99258'; g.fillRect(0, 0, w, h);
+  const r = rng(7);
+  for (let i = 0; i < 90; i++) {
+    const y0 = r() * h, a = 2 + r() * 5, f = 0.01 + r() * 0.02, ph = r() * 6;
+    g.strokeStyle = `rgba(120,70,30,${0.08 + r() * 0.12})`; g.lineWidth = 1 + r() * 2.5; g.beginPath();
+    for (let x = 0; x <= w; x += 8) { const y = y0 + Math.sin(x * f + ph) * a; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+  g.fillStyle = 'rgba(70,40,15,.55)'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); g.fillRect(w / 2, 0, 2, h);
+  g.fillStyle = 'rgba(60,40,20,.6)'; for (let y = 24; y < h; y += 64) for (const x of [12, w / 2 + 12, w / 2 - 10, w - 12]) { g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); }
+});
+
+export const crate = () => make(256, 256, (g, w, h) => {
+  g.fillStyle = '#bd7f42'; g.fillRect(0, 0, w, h);
+  const r = rng(8);
+  for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(${150 + r() * 40},${90 + r() * 30},${40 + r() * 20},.35)`; g.fillRect(0, i * 64, w, 64); g.fillStyle = 'rgba(60,30,10,.5)'; g.fillRect(0, i * 64, w, 3); }
+  for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(110,60,20,${0.1 + r() * 0.15})`; g.lineWidth = 1; g.beginPath(); const y = r() * h; g.moveTo(0, y); g.lineTo(w, y + r() * 6 - 3); g.stroke(); }
+  g.fillStyle = '#8f5627'; g.fillRect(0, 0, w, 26); g.fillRect(0, h - 26, w, 26); g.fillRect(0, 0, 26, h); g.fillRect(w - 26, 0, 26, h);
+  g.save(); g.translate(w / 2, h / 2); g.rotate(Math.PI / 4); g.fillRect(-170, -12, 340, 24); g.restore();
+  g.strokeStyle = 'rgba(50,25,8,.6)'; g.lineWidth = 3; g.strokeRect(13, 13, w - 26, h - 26); g.strokeRect(1.5, 1.5, w - 3, h - 3);
+  g.fillStyle = '#3a2a1a'; for (const [x, y] of [[13, 13], [w - 13, 13], [13, h - 13], [w - 13, h - 13]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+});
+
+export const barrel = boom => make(256, 128, (g, w, h) => {
+  const base = boom ? '#d8302a' : '#2f74c0';
+  const grd = g.createLinearGradient(0, 0, w, 0);
+  for (let i = 0; i <= 4; i++) { grd.addColorStop(i / 4, base); if (i < 4) grd.addColorStop((i + 0.5) / 4, boom ? '#f04c3f' : '#4a91de'); }
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, h * 0.3, w, 5); g.fillRect(0, h * 0.68, w, 5); g.fillRect(0, 0, w, 6); g.fillRect(0, h - 6, w, 6);
+  if (boom) {
+    g.fillStyle = '#ffd23a'; g.fillRect(0, h * 0.4, w, h * 0.2);
+    g.fillStyle = '#1d1a16'; for (let x = -20; x < w + 20; x += 24) { g.beginPath(); g.moveTo(x, h * 0.6); g.lineTo(x + 12, h * 0.4); g.lineTo(x + 22, h * 0.4); g.lineTo(x + 10, h * 0.6); g.fill(); }
+    for (const cx of [w * 0.25, w * 0.75]) { g.fillStyle = '#ffd23a'; g.beginPath(); g.moveTo(cx, h * 0.08); g.lineTo(cx + 15, h * 0.3); g.lineTo(cx - 15, h * 0.3); g.fill(); g.fillStyle = '#1d1a16'; g.fillRect(cx - 2, h * 0.14, 4, 9); }
+  }
+  speckle(g, w, h, 300, ['rgba(0,0,0,.5)', 'rgba(255,255,255,.4)'], 0.5, 1.6, 0.4, 9);
+});
+
+export const hazard = () => make(256, 64, (g, w, h) => {
+  g.fillStyle = '#ffcc1f'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#1b1a1f'; for (let x = -64; x < w + 64; x += 64) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 32, 0); g.lineTo(x + 64, 0); g.lineTo(x + 32, h); g.fill(); }
+});
+
+export const checker = () => make(64, 64, (g, w) => {
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; g.fillRect(i * 16, j * 16, 16, 16); }
+});
+
+export const sign = text => make(256, 128, (g, w, h) => {
+  g.fillStyle = '#fffdf6'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#e0412f'; g.lineWidth = 12; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = '#1c1a21'; g.font = '64px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4);
+});
+
+export const banner = text => make(1024, 160, (g, w, h) => {
+  const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#ff6a2b'); grd.addColorStop(1, '#e2311c');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) for (const x0 of [0, w - 80]) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x0 + i * 40, j * 40, 40, 40); }
+  g.font = 'italic 112px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 14; g.strokeStyle = '#3a0d06'; g.strokeText(text, w / 2, h / 2 + 6);
+  g.fillStyle = '#fff'; g.fillText(text, w / 2, h / 2 + 6);
+});
+
+export const groundNumber = text => make(256, 128, (g, w, h) => {
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '96px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 6);
+});
+
+export const soft = () => make(64, 64, (g, w, h) => {
+  const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.4, 'rgba(255,255,255,.55)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+}, { linear: true });
+
+export const dummyHead = () => make(256, 128, (g, w, h) => {
+  g.fillStyle = '#f3c623'; g.fillRect(0, 0, w, h);
+  for (const cx of [w * 0.25, w * 0.75]) {
+    const cy = h * 0.52, r = 22;
+    g.fillStyle = '#1d1a16'; g.beginPath(); g.arc(cx, cy, r + 3, 0, 7); g.fill();
+    g.fillStyle = '#f3c623'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+    g.fillStyle = '#1d1a16';
+    for (const a of [0, Math.PI]) { g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, a, a + Math.PI / 2); g.closePath(); g.fill(); }
+  }
+});
+
+export const rubber = () => make(128, 128, (g, w, h) => {
+  g.fillStyle = '#242428'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#1a1a1d'; for (let y = 0; y < h; y += 16) { g.fillRect(0, y, w, 7); }
+  speckle(g, w, h, 300, ['#34343a', '#151517'], 0.5, 1.5, 0.6, 10);
+});
