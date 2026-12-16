@@ -170,6 +170,20 @@ export const play = {
   record() { if (!ok()) return; const t = ac.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.32, 0.16, 'square')); },
   deny() { if (!ok()) return; tone(ac.currentTime, 220, 180, 0.18, 0.18, 'square'); },
   swoosh() { if (!ok()) return; burst(ac.currentTime, 0.32, 0.28, 'bandpass', 800, 1, null, 2600); },
+  pin(s = 0.5) { // hollow plastic clack
+    if (!ok()) return; const t = ac.currentTime, f = 880 + R() * 260;
+    burst(t, 0.07, 0.3 + s * 0.3, 'bandpass', 2300 + R() * 500, 2.2);
+    tone(t, f, f * 0.8, 0.09, 0.16 + s * 0.12, 'triangle'); tone(t + 0.004, f * 1.72, f * 1.5, 0.05, 0.08, 'triangle');
+  },
+  strike() { // fanfare, a swell of crowd noise and a patter of claps
+    if (!ok()) return; const t = ac.currentTime;
+    [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(t + i * 0.07, f, f, 0.3, 0.14, 'square'));
+    const n = ac.createBufferSource(); n.buffer = noise;
+    const b = biquad('bandpass', 1050, 0.55), g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.85);
+    n.connect(b); b.connect(g); g.connect(sfx); n.start(t, 0); n.stop(t + 1.9);
+    for (let i = 0; i < 46; i++) burst(t + 0.08 + R() ** 1.4 * 1.5, 0.03, 0.1 + R() * 0.14, 'bandpass', 1300 + R() * 1700, 1.4);
+  },
 };
 
 // ---------- music: a looping 8-bar rock groove, scheduled ahead of time ----------

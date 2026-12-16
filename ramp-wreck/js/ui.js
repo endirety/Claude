@@ -24,6 +24,8 @@ export const ICON = {
   goal_wreck: svg('<path d="M6 2.5h12l-4.5 6.5 4.5 4-7.5 8.5 1.5-7-4-3z"/>'),
   goal_boom: svg('<path d="M12 1.5l2.3 5.6 5.9-1.8-2.9 5.4 5.2 3.3-6 .9.4 6.1-4.9-3.6-4.9 3.6.4-6.1-6-.9 5.2-3.3-2.9-5.4 5.9 1.8z"/>'),
   goal_eject: svg('<circle cx="12" cy="4.8" r="3"/><path d="M7 22l2-9-3-2 2-3h8l2 3-3 2 2 9h-3l-1.5-6h-1L10 22z"/>'),
+  goal_pins: svg('<path d="M12 1.8c1.6 0 2.4 1.3 2.2 2.9-.2 1.4-1 2.2-1 3.4 0 1.5 3.3 3.6 3.3 7.6 0 3.2-1.6 5.6-2.6 6.6h-3.8c-1-1-2.6-3.4-2.6-6.6 0-4 3.3-6.1 3.3-7.6 0-1.2-.8-2-1-3.4-.2-1.6.6-2.9 2.2-2.9z"/><path d="M9.9 6.4h4.2M10.1 8h3.8" stroke="#d3202c" stroke-width="1.1"/>'),
+  goal_strike: svg('<path d="M7 2.5c1.1 0 1.7.9 1.5 2-.1 1-.7 1.5-.7 2.4 0 1 2.3 2.5 2.3 5.3 0 2.2-1.1 3.9-1.8 4.6H5.7c-.7-.7-1.8-2.4-1.8-4.6 0-2.8 2.3-4.3 2.3-5.3 0-.9-.6-1.4-.7-2.4-.2-1.1.4-2 1.5-2z" transform="rotate(-24 7 10)"/><path d="M15.5 4.5c1.1 0 1.7.9 1.5 2-.1 1-.7 1.5-.7 2.4 0 1 2.3 2.5 2.3 5.3 0 2.2-1.1 3.9-1.8 4.6h-2.6c-.7-.7-1.8-2.4-1.8-4.6 0-2.8 2.3-4.3 2.3-5.3 0-.9-.6-1.4-.7-2.4-.2-1.1.4-2 1.5-2z" transform="rotate(30 15.5 12)"/><circle cx="12" cy="20" r="3.2" fill="#0007"/>'),
   goal_land: svg('<path d="M3 14l2.2-5h13.6L21 14v4H3z"/><circle cx="7.5" cy="18" r="2.6" fill="#0007"/><circle cx="16.5" cy="18" r="2.6" fill="#0007"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
@@ -46,6 +48,22 @@ function speedLines(seed) {
   return c.toDataURL();
 }
 
+// paper confetti raining over the results card after a new record
+function confettiRain() {
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#ff4a1c', '#ffd23f', '#3fd0ff', '#7cff5a', '#ff5fa2', '#a873ff', '#ffffff'];
+  let html = '';
+  for (let i = 0; i < 70; i++) {
+    const w = 6 + Math.random() * 6, hgt = w * (1.2 + Math.random() * 0.6);
+    html += `<i style="left:${(Math.random() * 100).toFixed(1)}%;width:${w.toFixed(1)}px;height:${hgt.toFixed(1)}px;background:${cols[i % cols.length]};` +
+      `animation-duration:${(2.2 + Math.random() * 1.8).toFixed(2)}s;animation-delay:${(Math.random() * 0.9).toFixed(2)}s;` +
+      `--dx:${Math.round((Math.random() - 0.5) * 160)}px;--r:${Math.round((Math.random() - 0.5) * 1080)}deg"></i>`;
+  }
+  box.innerHTML = html;
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 5200);
+}
+
 export function createUI(h) {
   const el = {
     load: $('load'), loadBar: $('loadBar'), loadTxt: $('loadTxt'),
@@ -65,6 +83,9 @@ export function createUI(h) {
   const fxv = { spd: -1, b: -1, r: -1, i: 0, t: 0 };
   const setO = (node, key, v) => { if (Math.abs(fxv[key] - v) > 0.008 || (v === 0 && fxv[key] !== 0)) { fxv[key] = v; node.style.opacity = v.toFixed(3); } };
   let tab = 'up', carIdx = 0, save = null;
+  // fade the bottom of the result rows while more of them are hidden below
+  const moreRows = () => { const r = el.rRows; r.classList.toggle('more', r.scrollTop + r.clientHeight < r.scrollHeight - 4); };
+  el.rRows.addEventListener('scroll', moreRows, { passive: true });
 
   $('icoCoin').innerHTML = ICON.coin;
   el.bBack.innerHTML = ICON.back + '<span>BACK</span>';
@@ -108,7 +129,7 @@ export function createUI(h) {
     }).join('');
     el.upList.querySelectorAll('.buy').forEach(b => tap(b, () => h.buyUp(b.dataset.up)));
   }
-  const GOAL_COL = { jump: 'goal', flips: 'goal2', smash: 'goal', air: 'goal3', speed: 'goal2', wreck: 'goal2', boom: 'goal', eject: 'goal3', land: 'goal3' };
+  const GOAL_COL = { jump: 'goal', flips: 'goal2', smash: 'goal', air: 'goal3', speed: 'goal2', wreck: 'goal2', boom: 'goal', eject: 'goal3', land: 'goal3', pins: 'goal2', strike: 'goal' };
   function renderGoals() {
     const list = save.ms.active.map(k => missionInfo(save.ms, k));
     el.goalList.innerHTML = list.map(m => `<div class="gl"><div class="uic ic-${GOAL_COL[m.kind] || 'goal'}">${ICON['goal_' + m.kind] || ''}</div>
@@ -204,9 +225,13 @@ export function createUI(h) {
       el.rTitle.textContent = r.title; el.rSub.textContent = r.sub || '';
       el.results.classList.toggle('record', !!r.record);
       el.rDist.textContent = '0';
+      el.rRows.classList.toggle('dense', r.rows.length > 7);
+      el.rRows.scrollTop = 0;
       el.rRows.innerHTML = r.rows.map((x, i) => `<div class="row ${x[3] === 'goal' ? 'goalrow' : ''}" style="animation-delay:${0.15 + i * 0.09}s"><span>${x[0]}</span><em>${x[1]}</em><b>${fmt(x[2])}</b></div>`).join('');
       el.rMul.innerHTML = r.mults.map(m => `<span>${m}</span>`).join('');
+      requestAnimationFrame(moreRows);
       el.rTotal.textContent = '$0';
+      if (r.record) confettiRain();
       const t0 = performance.now(), dur = 1300 + Math.min(900, r.total * 2);
       let lastTick = 0;
       const step = () => {

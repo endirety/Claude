@@ -9,8 +9,9 @@ import { junkCarGeo, paintShader } from './car.js';
 // where everything stands: clusters that get further apart down the field
 export function propLayout() {
   const r = rng(77), out = [];
-  const add = (type, x, y, z, ry = 0) => out.push({ type, x, y, z, ry });
-  const kinds = ['crates', 'barrels', 'junk', 'boom', 'tires', 'wall', 'cones', 'junk2', 'barrels', 'boom', 'crates', 'tires'];
+  const add = (type, x, y, z, ry = 0, set = -1) => out.push({ type, x, y, z, ry, set });
+  const kinds = ['crates', 'barrels', 'junk', 'boom', 'pins', 'wall', 'cones', 'junk2', 'barrels', 'boom', 'crates', 'tires'];
+  let sets = 0;
   for (let k = 0; ; k++) {
     const z0 = 16 + 9 * k ** 1.45;
     if (z0 > 1000) break;
@@ -26,6 +27,9 @@ export function propLayout() {
       add('crate', xo - 1.7, 0.45, z0 + 0.3, 0.3); add('crate', xo + 1.7, 0.45, z0 + 0.3, -0.2);
     } else if (kind === 'tires') {
       for (const sx of [-1, 1]) for (let j = 0; j < 4; j++) add('tire', xo + sx * 0.6, 0.155 + j * 0.31, z0, r() * 6);
+    } else if (kind === 'pins') { // ten giant bowling pins, point towards the ramp
+      for (let row = 0; row < 4; row++) for (let i = 0; i <= row; i++) add('pin', xo * 0.4 + (i - row / 2) * 1.5, 0.95, z0 + row * 1.3, (r() - 0.5) * 0.5, sets);
+      sets++;
     } else if (kind === 'cones') {
       for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) add('cone', (i - 1.5) * 2 + (row ? 1 : 0), 0.35, z0 + row * 3);
     } else if (kind === 'junk') {
@@ -48,19 +52,33 @@ function coneGeo() {
   cone.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return merge([cone, tint(new THREE.BoxGeometry(0.46, 0.06, 0.46).translate(0, -0.32, 0), 0xd9520c)]);
 }
+// a giant bowling pin (1.9 m), centred on its middle so it matches the physics body; red bands round the neck
+function pinGeo() {
+  const key = [[0.001, 0], [0.13, 0], [0.21, 0.1], [0.275, 0.3], [0.302, 0.56], [0.282, 0.8], [0.215, 1.04], [0.128, 1.24], [0.114, 1.36], [0.138, 1.52], [0.16, 1.68], [0.148, 1.8], [0.098, 1.875], [0.001, 1.9]];
+  const pts = new THREE.SplineCurve(key.map(([x, y]) => new THREE.Vector2(x, y))).getSpacedPoints(110);
+  const geo = new THREE.LatheGeometry(pts, 22).translate(0, -0.95, 0);
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3), w = new THREE.Color(0xf6f3ec), red = new THREE.Color(0xd3202c);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) + 0.95, c = (y > 1.2 && y < 1.27) || (y > 1.34 && y < 1.41) ? red : w;
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
 let assets = null;
 export function propAssets() {
   if (assets) return assets;
   const cap = new THREE.MeshStandardMaterial({ color: 0x3a3d44, metalness: 0.6, roughness: 0.45 });
   const barrel = new THREE.CylinderGeometry(0.31, 0.31, 0.92, 20);
   assets = {
-    geo: { crate: new THREE.BoxGeometry(0.9, 0.9, 0.9), barrel, boom: barrel, tire: new THREE.TorusGeometry(0.32, 0.155, 10, 24).rotateX(Math.PI / 2), cone: coneGeo(), junk: junkCarGeo() },
+    geo: { crate: new THREE.BoxGeometry(0.9, 0.9, 0.9), barrel, boom: barrel, tire: new THREE.TorusGeometry(0.32, 0.155, 10, 24).rotateX(Math.PI / 2), cone: coneGeo(), junk: junkCarGeo(), pin: pinGeo() },
     mat: {
       crate: new THREE.MeshStandardMaterial({ map: TX.crate(), roughness: 0.85 }),
       barrel: [new THREE.MeshStandardMaterial({ map: TX.barrel(false), metalness: 0.35, roughness: 0.42 }), cap, cap],
       boom: [new THREE.MeshStandardMaterial({ map: TX.barrel(true), metalness: 0.3, roughness: 0.42 }), cap, cap],
       tire: new THREE.MeshStandardMaterial({ color: 0x1e1e22, roughness: 0.88 }),
       cone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
+      pin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, envMapIntensity: 1.2 }),
       junk: paintShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.35 }), { rust: 0.38, rustCol: 0xd8823f, rustScale: 1.6, W: 1.8, H: 0.62 }),
     },
   };
@@ -86,15 +104,16 @@ export class Props {
     this.list = this.layout.map(L => {
       const i = idx[L.type] = (idx[L.type] ?? -1) + 1;
       if (L.type === 'junk') this.meshes.junk.setColorAt(i, c.set(RUST[Math.floor(r() * RUST.length)]));
-      return { ...L, i, mesh: this.meshes[L.type], spec: PROPS[L.type], body: null, alive: true, hit: false, vx: 0, vy: 0, vz: 0 };
+      return { ...L, i, mesh: this.meshes[L.type], spec: PROPS[L.type], body: null, alive: true, hit: false, down: false, vx: 0, vy: 0, vz: 0 };
     });
+    this.pins = this.list.filter(p => p.type === 'pin');
     this.armed = false;
     this.reset();
   }
   // back to the starting layout, without physics
   reset() {
     for (const p of this.list) {
-      p.alive = true; p.hit = false; p.body = null; p.vx = p.vy = p.vz = 0;
+      p.alive = true; p.hit = false; p.down = false; p.body = null; p.vx = p.vy = p.vz = 0;
       p.mesh.setMatrixAt(p.i, _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(_y, p.ry), _s));
     }
     for (const t in this.meshes) this.meshes[t].instanceMatrix.needsUpdate = true;
@@ -105,6 +124,12 @@ export class Props {
     for (const p of this.list) {
       _q.setFromAxisAngle(_y, p.ry);
       const b = rw.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }).setLinearDamping(0.05).setAngularDamping(0.25));
+      if (p.type === 'pin') { // a fat belly and a thin neck: heavy at the bottom like the real thing
+        const f = groups(GR.PROP, filter);
+        rw.createCollider(R.ColliderDesc.cylinder(0.42, 0.28).setTranslation(0, -0.45, 0).setMass(p.spec.mass * 0.8).setFriction(0.5).setRestitution(0.3).setCollisionGroups(f), b);
+        rw.createCollider(R.ColliderDesc.capsule(0.38, 0.14).setTranslation(0, 0.42, 0).setMass(p.spec.mass * 0.2).setFriction(0.5).setRestitution(0.3).setCollisionGroups(f), b);
+        p.body = b; continue;
+      }
       let C;
       switch (p.type) {
         case 'crate': C = R.ColliderDesc.cuboid(0.45, 0.45, 0.45); break;
@@ -127,6 +152,18 @@ export class Props {
       const dv = Math.hypot(v.x - p.vx, v.y - p.vy + g * dt, v.z - p.vz);
       p.vx = v.x; p.vy = v.y; p.vz = v.z;
       if (this.armed && !p.hit && dv > p.spec.thr) { p.hit = true; onHit(p, dv); }
+    }
+  }
+  // pins that have toppled since the last call: onDown(pin, downInSet, setSize)
+  pinCheck(onDown) {
+    for (const p of this.pins) {
+      if (p.down || !p.body || !p.alive) continue;
+      const q = p.body.rotation(), upY = 1 - 2 * (q.x * q.x + q.z * q.z), t = p.body.translation();
+      if (upY < 0.55 || t.y < 0.5) {
+        p.down = true;
+        let n = 0, m = 0; for (const o of this.pins) if (o.set === p.set) { m++; if (o.down) n++; }
+        onDown(p, n, m);
+      }
     }
   }
   sync() {

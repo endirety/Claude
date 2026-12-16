@@ -67,6 +67,7 @@ const COL = {
   spark0: C('#fff6c8'), spark1: C('#ff8a1c'), nitro0: C('#d8ecff'), nitro1: C('#5a3cff'),
   haze0: C('#8fa4c4'), haze1: C('#c9cfd8'), skid: C('#2a211b'), white: C('#ffffff'),
 };
+const CONF = ['#ff4a1c', '#ffd23f', '#3fd0ff', '#7cff5a', '#ff5fa2', '#a873ff', '#ffffff'].map(h => new THREE.Color(h));
 const R = Math.random, rs = (a = 1) => (R() - 0.5) * 2 * a;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -85,6 +86,13 @@ export class FX {
     scene.add(this.shardMesh);
     this.shards = [];
     this.sk = skidLayer(); scene.add(this.sk.mesh);
+    // confetti: small paper squares that flutter down
+    this.confMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.17, 0.11), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, metalness: 0.15 }), 420);
+    this.confMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.confMesh.setColorAt(0, COL.white);
+    this.confMesh.count = 0; this.confMesh.frustumCulled = false;
+    scene.add(this.confMesh);
+    this.conf = [];
     this.popBox = document.getElementById('pops'); this.pops = [];
     this.trauma = 0; this.time = 0;
   }
@@ -155,6 +163,15 @@ export class FX {
     this.dust(pos, 12, 1.4 * scale);
   }
 
+  confetti(pos, n = 80, power = 1) {
+    for (let i = 0; i < n; i++) {
+      if (this.conf.length >= 420) this.conf.shift();
+      const a = R() * 6.28, sp = (2 + R() * 7) * power;
+      this.conf.push({ x: pos.x + rs(0.4), y: pos.y + rs(0.3), z: pos.z + rs(0.4), vx: Math.cos(a) * sp, vy: (5 + R() * 10) * power, vz: Math.sin(a) * sp,
+        rx: R() * 6, ry: R() * 6, rz: R() * 6, wx: rs(10), wy: rs(10), wz: rs(10), ph: R() * 6.28, life: 4.5 + R() * 2.5, col: CONF[(R() * CONF.length) | 0] });
+    }
+  }
+
   shard(pos, vel, color, size, life = 3 + R() * 2, long = 1) {
     if (this.shards.length >= 320) this.shards.shift();
     this.shards.push({ x: pos.x, y: pos.y, z: pos.z, vx: vel.x, vy: vel.y, vz: vel.z, rx: R() * 6, ry: R() * 6, rz: R() * 6, wx: rs(14), wy: rs(14), wz: rs(14), sx: size * long, sy: size, sz: size, life, max: life, col: new THREE.Color(color) });
@@ -179,7 +196,7 @@ export class FX {
   }
 
   clear() {
-    this.ps.length = 0; this.shards.length = 0; this.shardMesh.count = 0;
+    this.ps.length = 0; this.shards.length = 0; this.shardMesh.count = 0; this.conf.length = 0; this.confMesh.count = 0;
     for (const p of this.pops) p.el.remove();
     this.pops.length = 0; this.trauma = 0;
     for (const L of this.layers) L.geo.instanceCount = 0;
@@ -226,6 +243,25 @@ export class FX {
       sm.setMatrixAt(j, _m); sm.setColorAt(j, s.col); j++;
     }
     sm.count = j; sm.instanceMatrix.needsUpdate = true; if (sm.instanceColor) sm.instanceColor.needsUpdate = true;
+
+    const cm = this.confMesh, dr = Math.exp(-2 * dt);
+    j = 0;
+    for (let i = this.conf.length - 1; i >= 0; i--) {
+      const c = this.conf[i];
+      c.life -= dt;
+      if (c.life <= 0) { this.conf.splice(i, 1); continue; }
+      const g = this.heightAt(c.z, c.x) + 0.02;
+      if (c.y > g) {
+        c.vx *= dr; c.vz *= dr; c.vy = c.vy * dr - 7 * dt;
+        c.x += (c.vx + Math.sin(this.time * 3.1 + c.ph) * 0.9) * dt; c.y += c.vy * dt; c.z += (c.vz + Math.cos(this.time * 2.7 + c.ph) * 0.9) * dt;
+        c.rx += c.wx * dt; c.ry += c.wy * dt; c.rz += c.wz * dt;
+        if (c.y <= g) { c.y = g; c.rx = -Math.PI / 2; c.rz = 0; }
+      }
+      const k = Math.min(1, c.life / 0.5);
+      _m.compose(_v.set(c.x, c.y, c.z), _q.setFromEuler(_e.set(c.rx, c.ry, c.rz)), _s.set(k, k, k));
+      cm.setMatrixAt(j, _m); cm.setColorAt(j, c.col); j++;
+    }
+    cm.count = j; cm.instanceMatrix.needsUpdate = true; if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
 
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const p = this.pops[i];

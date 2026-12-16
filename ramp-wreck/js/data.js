@@ -53,10 +53,11 @@ export const PROPS = {
   tire: { val: 5, thr: 3.5, mass: 15, size: [0.95, 0.32, 0.95] },
   cone: { val: 3, thr: 2.5, mass: 4, size: [0.45, 0.7, 0.45] },
   junk: { val: 30, thr: 3, mass: 900, size: [1.8, 1.3, 4.0] },
+  pin: { val: 10, thr: 2.2, mass: 70, size: [0.6, 1.9, 0.6] },
 };
 
 // Cash for each part of a run, before multipliers.
-export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60 };
+export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250 };
 
 // Goals: three are active at once; each kind gets harder every time one is done.
 // stat names the number from a run that is compared with the step.
@@ -70,6 +71,8 @@ export const MISSIONS = {
   boom: { steps: [1, 2, 3, 4], stat: 'booms', text: v => (v === 1 ? 'Blow up an explosive barrel' : `Blow up ${v} explosive barrels in one run`) },
   eject: { steps: [1], stat: 'eject', text: () => 'Throw the dummy out of the car' },
   land: { steps: [1, 1, 1], stat: 'clean', text: () => 'Land a jump on all four wheels' },
+  pins: { steps: [3, 6, 9], stat: 'pins', text: v => `Knock down ${v} bowling pins` },
+  strike: { steps: [1, 1, 1], stat: 'strikes', text: () => 'Bowl a STRIKE: all 10 pins down' },
 };
 export const missionReward = tier => Math.round((60 + 40 * tier) * 1.42 ** tier / 10) * 10;
 const FIRST_GOALS = ['jump', 'flips', 'smash'];
