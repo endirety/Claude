@@ -9,6 +9,7 @@ import { buildDesertLife, LANES } from './desertlife.js';
 import { buildCanyon, ARCH, DINER } from './canyon.js';
 import { createChopper } from './chopper.js';
 import { setSearchlight } from './searchlight.js';
+import { createSkyShow } from './skyshow.js';
 import { buildSnowLife, liftClear, lodgeClear } from './snowlife.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
@@ -287,6 +288,7 @@ export function createWorld(renderer, opt = {}) {
   const stands = createStands(scene);
   // the TV helicopter that films every run
   const chopper = createChopper(scene, { soft: TX.soft(), heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0) });
+  const skyshow = createSkyShow(scene); // the CRASH TV blimp, and searchlights sweeping the sky after dark
 
   // ---------- the arena: ground, scenery and the surface of the strip (all rebuilt when the arena changes) ----------
   const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
@@ -537,6 +539,7 @@ export function createWorld(renderer, opt = {}) {
     if (city) { city.dispose(); city = null; }
     life = null; dressing = null;
     arenaGroup = new THREE.Group(); scene.add(arenaGroup);
+    skyshow.setArena(id);
     if (id === 'snow') snowy(arenaGroup);
     else if (id === 'city') { city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES }); city.setHdr(W.hdr); }
     else desert(arenaGroup);
@@ -768,7 +771,7 @@ export function createWorld(renderer, opt = {}) {
   }
 
   const W = {
-    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES, snowfall, chopper,
+    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES, snowfall, chopper, skyshow,
     buildTrack, addStatic, arena: 'desert', groundFriction: 0.85, xmas: { bulb: bulbMat, star: starMat },
     // move to another arena: its ground and scenery, the ramp's dressing, its sky for the time of day
     setArena(id, friction = 0.85) {
@@ -785,6 +788,7 @@ export function createWorld(renderer, opt = {}) {
     update(dt, focus, cam, mode) {
       stands.update(dt);
       chopper.update(dt, focus, mode, W.arena, cam);
+      skyshow.update(dt);
       if ((mode === 'garage' || mode === 'boot') && showK > 0) setSearchlight(cam, SHOW_FROM, SHOW_AT, 3.9, 2.3 * showK, 0xfff0dc);
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
@@ -819,7 +823,7 @@ export function createWorld(renderer, opt = {}) {
       if (city) city.setTime(T);
       if (life) life.setTime(T);
       if (dressing) dressing.setTime(T);
-      chopper.setTime(T);
+      chopper.setTime(T); skyshow.setTime(T);
       showK = T.lamps > 0.5 ? 1 : T.lamps > 0 ? 0.4 : 0; showPool.visible = showK > 0; showPool.material.opacity = 0.42 * showK;
       bakeEnv();
       W.time = TIME[name] ? name : 'day'; W.timeT = T;
