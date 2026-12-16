@@ -230,10 +230,21 @@ export class FX {
   }
 
   popup(text, pos, cls = '') {
+    // the same callout again while the last one is still up (a chain of barrels going off, a run of crates):
+    // one label that counts up and pops again, not a pile of them on one spot
+    const cash = /^\+\$(\d+)$/.exec(text);
+    for (const p of this.pops) {
+      if (p.cls !== cls || p.t > 0.85) continue;
+      if (cash && p.cash) { p.cash += +cash[1]; p.el.textContent = `+$${p.cash}`; }
+      else if (!cash && p.base === text) { p.n++; p.el.textContent = `${text} ×${p.n}`; }
+      else continue;
+      p.t = Math.min(p.t, 0.06); p.pos.lerp(pos, 0.35); p.w = 0;
+      return;
+    }
     const el = document.createElement('div');
     el.className = 'pop ' + cls; el.textContent = text;
     this.popBox.appendChild(el);
-    this.pops.push({ el, pos: pos.clone(), t: 0, life: 1.7, off: (this.pops.length % 4) * 30 });
+    this.pops.push({ el, pos: pos.clone(), t: 0, life: 1.7, cls, base: text, n: 1, cash: cash ? +cash[1] : 0, w: 0, h: 0, lift: 0, x: 0, y: 0, id: this.popId = (this.popId || 0) + 1 });
   }
   shake(a) { this.trauma = Math.min(1, this.trauma + a); }
   // additive particles (fire, sparks, flame) get brighter than white when the bloom pass can make them glow
@@ -311,17 +322,35 @@ export class FX {
     }
     cm.count = j; cm.instanceMatrix.needsUpdate = true; if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
 
+    const vis = [];
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const p = this.pops[i];
       p.t += dt;
       if (p.t > p.life) { p.el.remove(); this.pops.splice(i, 1); continue; }
       _v.copy(p.pos).project(cam);
       if (_v.z > 1) { p.el.style.opacity = 0; continue; }
-      const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H - p.off - p.t * 55;
-      const o = p.t < 0.12 ? p.t / 0.12 : 1 - Math.max(0, (p.t - p.life * 0.6) / (p.life * 0.4));
-      const s = 0.55 + 0.45 * Math.min(1, p.t * 7) + (p.t < 0.25 ? Math.sin(p.t / 0.25 * Math.PI) * 0.25 : 0);
-      p.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`;
-      p.el.style.opacity = o.toFixed(3);
+      if (!p.w) { p.w = p.el.offsetWidth * 0.92; p.h = p.el.offsetHeight * 0.7; } // the text, not its shadow
+      p.x = (_v.x * 0.5 + 0.5) * W; p.y = (-_v.y * 0.5 + 0.5) * H - p.t * 55;
+      vis.push(p);
+    }
+    // labels that would cover each other are stacked: the older one keeps its place, the newer one rises above it
+    vis.sort((a, b) => a.id - b.id);
+    for (let i = 0; i < vis.length; i++) {
+      const a = vis[i]; let want = 0;
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (let j = 0; j < i; j++) {
+          const b = vis[j], gap = (a.h + b.h) / 2 + 2, ay = a.y - want, by = b.y - b.lift;
+          if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(ay - by) < gap) { want = a.y - (by - gap); moved = true; }
+        }
+        if (!moved) break;
+      }
+      a.lift += (want - a.lift) * Math.min(1, dt * 14);
+      const y = a.y - a.lift;
+      const o = a.t < 0.12 ? a.t / 0.12 : 1 - Math.max(0, (a.t - a.life * 0.6) / (a.life * 0.4));
+      const s = 0.55 + 0.45 * Math.min(1, a.t * 7) + (a.t < 0.25 ? Math.sin(a.t / 0.25 * Math.PI) * 0.25 : 0);
+      a.el.style.transform = `translate3d(${a.x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`;
+      a.el.style.opacity = o.toFixed(3);
     }
   }
 }

@@ -371,17 +371,19 @@ function carVel(out) {
 }
 
 // popups queue up, most important first, so a big crash doesn't stack ten labels on one spot
-const popQ = []; let popT = 0, popN = 0, popAge = 0;
+const popQ = []; let popT = 0;
 function pop(text, pos, cls = '', prio = 1) {
-  popQ.push({ text, pos: pos.clone(), cls, prio });
+  const c = /^\+\$(\d+)$/.exec(text); // cash still waiting its turn is added up, so none of it is dropped below
+  if (c) for (const q of popQ) if (q.cash && q.cls === cls) { q.cash += +c[1]; q.text = `+$${q.cash}`; return; }
+  popQ.push({ text, pos: pos.clone(), cls, prio, cash: c ? +c[1] : 0 });
   if (popQ.length > 4) { let mi = 0; for (let i = 1; i < popQ.length; i++) if (popQ[i].prio < popQ[mi].prio) mi = i; popQ.splice(mi, 1); }
 }
 function updatePops(dt) {
-  popT -= dt; popAge -= dt; if (popAge <= 0) popN = 0;
+  popT -= dt;
   if (popT > 0 || !popQ.length) return;
   let bi = 0; for (let i = 1; i < popQ.length; i++) if (popQ[i].prio > popQ[bi].prio) bi = i;
   const q = popQ.splice(bi, 1)[0];
-  q.pos.y += popN * 0.6; popN++; popAge = 0.9; popT = 0.15;
+  popT = 0.15;
   fx.popup(q.text, q.pos, q.cls);
 }
 
