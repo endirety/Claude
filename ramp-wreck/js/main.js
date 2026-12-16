@@ -857,7 +857,7 @@ function jetSounds() {
     for (const s of src) {
       const loud = s.loud; if (loud <= 0) continue;
       _jc.subVectors(s.pos, camera.position);
-      const d = Math.max(1, _jc.length()), level = Math.min(1, ((s.kind === 'jets' ? 260 : 170) / d) ** 1.25) * loud;
+      const d = Math.max(1, _jc.length()), level = Math.min(1, ((s.kind === 'jets' ? 130 : 150) / d) ** 1.25) * loud;
       const closing = -s.vel.dot(_jc) / d, dop = clamp(343 / (343 - clamp(closing, -200, 200)), 0.6, 1.8), pan = clamp(_jc.dot(_hr) / d, -1, 1) * 0.85;
       if (s.kind === 'jets') { jl = level; jp = pan; jd = dop; } else if (level > ll) { ll = level; lpn = pan; ld = dop; }
     }
