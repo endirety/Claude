@@ -27,7 +27,7 @@ const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
 // short vibrations on phones that support them (Android); throttled so a long crash doesn't buzz nonstop
 let buzzT = 0;
 const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator.vibrate || (S && S.haptics === false)) return; buzzT = now + 110; try { navigator.vibrate(p); } catch (e) { /* not allowed */ } };
-const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!', wingL: 'WING!', wingR: 'WING!' };
+const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!', wingL: 'WING!', wingR: 'WING!', cone: 'BRAIN FREEZE!', awning: 'AWNING!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
 let S, ui, renderer, camera, W, props, decor, fx, rings, replay, target, photo, shareInfo = null, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
@@ -136,7 +136,12 @@ const H = {
     writeSave(S); ui.render(S);
     return true;
   },
-  previewCar(id, pid) { previewId = id; if (state === 'garage') showGarageCar(id || S.car, pid); },
+  previewCar(id, pid) {
+    if (id !== previewId) { // a taste of the ice cream truck's tune when you look at it
+      if (id && carById(id).hatch) SND.jingle(true, 2); else if (previewId && carById(previewId).hatch) SND.jingle(false);
+    }
+    previewId = id; if (state === 'garage') showGarageCar(id || S.car, pid);
+  },
   // a boost for the next run: bought and armed, or sold back for what it cost
   boost(id) {
     const b = boostById(id);
@@ -175,7 +180,7 @@ const H = {
     SND.play.click();
     ui.fade(true); await sleep(240);
     if (state !== 'results' || !replay.start()) { ui.fade(false); busy = false; return; }
-    target.reset();
+    target.reset(); SND.jingle(false);
     slowT = 0; timeScale = 1; popQ.length = 0;
     state = 'replay'; ui.show('replay'); SND.setDuck(0.55);
     ui.fade(false);
@@ -258,7 +263,7 @@ async function startRun() {
   busy = true;
   SND.unlock(); SND.play.click();
   ui.fade(true); await sleep(260);
-  freeWorld();
+  freeWorld(); SND.jingle(false);
   if (car) { car.dispose(); car = null; }
   fx.clear(); props.reset();
   rw = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
@@ -279,11 +284,12 @@ async function startRun() {
   replay.begin(car, props, rings);
   photo.clear(); shareInfo = null;
   run = { shotAt: null, shotKind: '', t: 0, simT: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, target: 0, prevP: null,
-    boosts, lucky: boosts.includes('lucky'), tnt: 0, bounces: 0, bounceT: -9, rocket: 0, spent: null, fuseT: 0, coinT: -9, nozzleP: null };
+    boosts, lucky: boosts.includes('lucky'), tnt: 0, bounces: 0, bounceT: -9, rocket: 0, spent: null, fuseT: 0, coinT: -9, nozzleP: null, creamN: 0, creamT: -9 };
   if (car.boost.tnt) car.boost.tnt.spark.visible = true; // the fuse is lit
   ui.hudBoosts(boosts); if (run.lucky) ui.boostState('lucky', null, `×${LUCKY}`);
   slowT = 0; timeScale = 1; popQ.length = 0;
   state = 'countdown'; ui.show('countdown');
+  if (car.S.hatch) SND.jingle(true); // the ice cream truck rolls up to the line playing its tune
   cam.snap = true; camera.clearViewOffset();
   ui.hint(S.hint > 0 ? 'Hold NITRO to launch faster!' : '');
   SND.setDuck(0.55);
@@ -300,7 +306,7 @@ async function toGarage() {
   if (busy) return;
   busy = true;
   ui.fade(true); await sleep(260);
-  freeWorld();
+  freeWorld(); SND.jingle(false);
   if (car) { car.dispose(); car = null; }
   fx.clear(); props.reset(); rings.clear(); replay.clear(); target.clear(); photo.clear(); shareInfo = null;
   state = 'garage'; ui.show('garage'); ui.render(S);
@@ -334,6 +340,7 @@ function runCash() {
 
 function finishRun() {
   state = 'results';
+  SND.jingleBreak(); // if the truck's tune is still going, it winds down
   replay.setRec(false);
   if (car.rb && (run.shotAt !== null || !photo.has)) { snapPhoto(run.shotAt !== null ? run.shotKind : 'rest'); run.shotAt = null; }
   const dist = Math.max(0, Math.round(run.landed ? run.landZ : car.maxZ));
@@ -575,6 +582,10 @@ function handleEvents() {
       fx.shake(0.12 + s * 0.6);
       if (e.dv > 7) { buzz(Math.round(12 + s * 70)); run.hurt = Math.max(run.hurt, s); }
       fx.sparks(e.pos, (6 + s * 30) | 0, 4 + s * 12);
+      if (car.S.cone && run.launched && e.dv > 10) { // the music box breaks, and the ice cream goes everywhere
+        SND.jingleBreak();
+        if (run.creamN < 4 && run.simT - run.creamT > 0.3) { run.creamN++; run.creamT = run.simT; fx.creamBurst(e.pos, carVel(_v), 0.7 + s); }
+      }
       if (e.pos.y < 1.6) fx.dust(e.pos, (3 + s * 16) | 0, 0.6 + s * 1.3, carVel(_v));
       if (run.launched && !run.slowUsed && e.dv > 14) { run.slowUsed = true; slowT = 1.15; ui.flash(0.3); }
       if (run.launched && e.dv > 9) planShot('crash', 0.13);
@@ -583,6 +594,7 @@ function handleEvents() {
       SND.play.glass(); fx.shatter(e.pos, carVel(_v), e.small ? 8 : 40, 0xbfe3f2, e.small ? 0.05 : 0.075);
     } else if (e.type === 'part') {
       SND.play.part(); fx.sparks(e.pos, 10, 6);
+      if (e.name === 'cone') { SND.jingleBreak(); fx.creamBurst(e.pos, carVel(_v), 0.6); }
       if (PART_LABEL[e.name]) pop(PART_LABEL[e.name], e.pos, 'part', 2);
       else if (e.name.startsWith('wheel')) pop('WHEEL!', e.pos, 'part', 2.5);
     } else if (e.type === 'wings') { // glider wings shoot out
@@ -1084,7 +1096,7 @@ addEventListener('blur', () => { for (const k in input) input[k] = false; });
 window.__rw = {
   get state() { return state; }, get car() { return car; }, get run() { return run; }, get S() { return S; }, get W() { return W; }, get props() { return props; },
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
-  get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
+  get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), jingle: () => SND.jingleOn(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id, pid) { previewId = id; showGarageCar(id, pid); }, slowmo(k) { testK = Math.max(0.0005, k); },
   arm(list) { S.armed = list.slice(); writeSave(S); ui.render(S); if (state === 'garage') showGarageCar(previewId || S.car); }, boost: id => H.boost(id),
   arena: id => H.arena(id), get decor() { return decor; },

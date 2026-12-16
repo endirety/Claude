@@ -119,7 +119,7 @@ const PAINT_PARS = `
 varying vec3 vRest;
 uniform vec3 uStripeCol, uBandCol, uRustCol;
 uniform vec4 uStripe, uBand;
-uniform float uRust, uRustScale, uFlake, uFlip;
+uniform float uRust, uRustScale, uFlake, uFlip, uDrip;
 uniform vec3 uFlipA, uFlipB, uFlipC;
 float ptHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float ptNoise(vec3 x) {
@@ -142,8 +142,14 @@ if (dot(vRest, vRest) > 1e-6) {
     diffuseColor.rgb = mix(diffuseColor.rgb, uStripeCol, st);
   }
   if (uBand.w > 0.5) {
-    float y = vRest.y, aw = fwidth(y) + 1e-4;
-    float bd = smoothstep(uBand.x - aw, uBand.x + aw, y) * (1.0 - smoothstep(uBand.y - aw, uBand.y + aw, y)) * step(uBand.z, abs(vRest.x));
+    float y = vRest.y, aw = fwidth(y) + 1e-4, lo = uBand.x;
+    if (uDrip > 0.5) { // frosting running down the sides: a scalloped edge with drips of different lengths
+      float dz = vRest.z / 0.3, hh = ptHash(vec3(floor(dz), 3.7, 1.3)), zm = (fract(dz) - 0.5) * 0.3;
+      float r = 0.038 + 0.02 * hh, len = 0.02 + 0.2 * hh * hh, ext = 0.03 * smoothstep(0.15, 0.0, abs(zm));
+      if (abs(zm) < r) ext = max(ext, len + sqrt(r * r - zm * zm));
+      lo -= ext;
+    }
+    float bd = smoothstep(lo - aw, lo + aw, y) * (1.0 - smoothstep(uBand.y - aw, uBand.y + aw, y)) * step(uBand.z, abs(vRest.x));
     diffuseColor.rgb = mix(diffuseColor.rgb, uBandCol, bd);
   }
 }
@@ -159,14 +165,14 @@ if (uRust > 0.0 && dot(vRest, vRest) > 1e-6) {
 // sponsor stickers (mods.js lays them out): each is projected from the side, or from above, onto the body as it was
 // built, so it crumples with the dents and flies off with its panel. Mipmaps are picked from the rest position's
 // derivatives, taken outside the loop.
-export const DEC_N = 8;
+export const DEC_N = 10;
 const DECAL_PARS = `
 uniform sampler2D uDecTex;
 uniform vec4 uDecA[${DEC_N}], uDecB[${DEC_N}], uDecC[${DEC_N}]; // A: centre, half size; B: atlas rect; C: mode, cut, alpha, repeats
 uniform int uDecN;
 `;
 const DECAL_FRAG = `
-if (uDecN > 0 && dot(vRest, vRest) > 1e-6) {
+if (uDecN > 0 && gl_FrontFacing && dot(vRest, vRest) > 1e-6) { // outside faces only: not mirrored on the inside of a panel
   vec3 rdx = dFdx(vRest), rdy = dFdy(vRest);
   for (int i = 0; i < ${DEC_N}; i++) {
     if (i >= uDecN) break;
@@ -217,7 +223,7 @@ function paintShader(mat, S, dec = null) {
     uStripeCol: { value: new THREE.Color(st ? S.stripes : 0) }, uStripe: { value: new THREE.Vector4(0.1, 0.28, S.H * 0.2, st ? 1 : 0) },
     uBandCol: { value: new THREE.Color(band ? S.band : 0) }, uBand: { value: new THREE.Vector4(by[0], by[1], S.W * 0.3, band ? 1 : 0) },
     uRustCol: { value: new THREE.Color(S.rustCol ?? 0x7a3f1d) }, uRust: { value: rust }, uRustScale: { value: S.rustScale || 1 },
-    uFlake: { value: fl ? 0.7 : 0 }, uFlip: { value: flip ? 1 : 0 },
+    uFlake: { value: fl ? 0.7 : 0 }, uFlip: { value: flip ? 1 : 0 }, uDrip: { value: S.drip ? 1 : 0 },
     uFlipA: { value: new THREE.Color(flip ? flip[0] : 0) }, uFlipB: { value: new THREE.Color(flip ? flip[1] : 0) }, uFlipC: { value: new THREE.Color(flip ? flip[2] : 0) },
     ...(dec || {}), // shared by the car's paints, so mods.js can change the stickers in place
   };
@@ -464,6 +470,7 @@ export class Car {
     const sideLen = (z1 - fs) - (z0 + rs), nb = Math.max(1, Math.round(sideLen / 1.25) - 1);
     for (let i = 1; i <= nb; i++) { const zb = z0 + rs + sideLen * i / (nb + 1); side(zb - 0.055, zb + 0.055, -1.3, 0.72); }
     if (S.quarter) side(z0, z0 + S.quarter, -1.3, 0.72); // solid rear quarter panels (van)
+    if (S.hatch) frame.push(surface(F.cabin, z0, z0 + rs + 0.03, 6, 0, TAU, 32, true, 0.012)); // a box truck has a solid back
     mesh(this.addDeform(join(frame)), paintDS);
     const roofGeo = this.addDeform(surface(F.cabin, z0 + rs * 0.82, z1 - fs * 0.82, 10, 0.6, Math.PI - 0.6, 8, false, 0.014, 0.012));
     const roof = mesh(roofGeo, roofMat);
@@ -598,6 +605,9 @@ export class Car {
       for (let i = 0; i < 4; i++) mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), head, lb, false).position.set((i - 1.5) * 0.25, 0, 0.08);
     }
 
+    if (S.cone) this.buildCone(mesh);
+    if (S.hatch) this.buildHatch(mesh, trim, head);
+
     // inside: seats, dashboard, steering wheel and the crash-test dummy
     const zSeat = Math.min(z1 - fs - 0.38, (z0 + z1) / 2 + 0.25), xSeat = F.wPlan(zSeat) * 0.36, ySeat = F.yTop(zSeat) - 0.16;
     const seatGeo = new THREE.CapsuleGeometry(0.17, 0.3, 4, 10); seatGeo.scale(1, 1, 0.36);
@@ -633,6 +643,70 @@ export class Car {
       }
     });
     if (S.gear) this.buildGear(mesh);
+  }
+
+  // the ice cream truck's giant cone on a stalk on the roof: a waffle cone, two scoops, sprinkles and a cherry.
+  // It is its own part, so it can come off in a tumble; its origin sits on the roof, where the hits land
+  buildCone(mesh) {
+    const F = this.F, zc = F.z0 + 0.95, yr = F.yTop(zc) - 0.06 + F.cabH(zc), r = rng(31), P = [];
+    P.push(tint(new THREE.CylinderGeometry(0.12, 0.2, 0.22, 12).translate(0, 0.11, 0), 0x3a3d44)); // the stalk
+    const HS = 5, cg = new THREE.CylinderGeometry(0.46, 0.07, 1.0, 16, HS, true).translate(0, 0.72, 0).toNonIndexed();
+    const ca = new THREE.Color(0xe6a95e), cb = new THREE.Color(0xc78640), cc = new Float32Array(cg.attributes.position.count * 3);
+    for (let f = 0; f < cg.attributes.position.count / 3; f++) { // waffle: a checker of two browns round the cone
+      const q = f >> 1, c = ((Math.floor(q / HS) + q % HS) & 1) ? ca : cb;
+      for (let k = 0; k < 3; k++) cc.set([c.r, c.g, c.b], (f * 3 + k) * 3);
+    }
+    cg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); P.push(cg);
+    P.push(tint(new THREE.TorusGeometry(0.45, 0.055, 8, 24).rotateX(HP).translate(0, 1.22, 0), 0xd99a4e)); // the rim
+    const PINK = 0xff8db6, MINT = 0x9fe8cf;
+    P.push(tint(new THREE.SphereGeometry(0.5, 20, 14).scale(1, 0.8, 1).translate(0, 1.5, 0), PINK));
+    P.push(tint(new THREE.TorusGeometry(0.46, 0.09, 8, 24).rotateX(HP).translate(0, 1.28, 0), PINK)); // where it bulges over the rim
+    for (let i = 0; i < 7; i++) { // drips running down over the rim
+      const a = i / 7 * TAU + 0.3, len = 0.08 + r() * 0.17;
+      P.push(tint(new THREE.CapsuleGeometry(0.055, len, 3, 8).translate(Math.cos(a) * 0.475, 1.24 - len / 2, Math.sin(a) * 0.475), PINK));
+    }
+    P.push(tint(new THREE.SphereGeometry(0.42, 20, 14).scale(1, 0.85, 1).translate(0.03, 2.0, 0), MINT));
+    P.push(tint(new THREE.TorusGeometry(0.385, 0.075, 8, 22).rotateX(HP).translate(0.03, 1.79, 0), MINT));
+    const SPR = [0xff4f8b, 0x3fc9ff, 0xffd23f, 0xffffff, 0xb36bff, 0x4fd88f];
+    for (let i = 0; i < 28; i++) { // sprinkles over the top of the mint scoop
+      const u = r() * TAU, th = Math.acos(1 - r() * 0.75), nx = Math.sin(th) * Math.cos(u), ny = Math.cos(th), nz = Math.sin(th) * Math.sin(u);
+      const g = new THREE.BoxGeometry(0.08, 0.026, 0.026); g.rotateZ(r() * Math.PI); g.rotateY(r() * TAU);
+      P.push(tint(g.translate(0.03 + nx * 0.42, 2.0 + ny * 0.36, nz * 0.42), SPR[i % SPR.length]));
+    }
+    P.push(tint(new THREE.SphereGeometry(0.12, 14, 10).translate(0.03, 2.44, 0), 0xe0142f)); // the cherry
+    P.push(tint(new THREE.CylinderGeometry(0.013, 0.013, 0.2, 5).rotateZ(-0.55).translate(0.09, 2.6, 0), 0x5a2a12));
+    const grp = new THREE.Group(), sc = 0.72;
+    mesh(merge(P), this.mat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 })), grp);
+    grp.scale.setScalar(sc); grp.position.set(0, yr - 0.02, zc); this.root.add(grp);
+    this.part('cone', grp, { hp: 7, mass: 12, half: [0.36, 0.95, 0.36], co: [0, 1.0, 0], reach: 1.9 }); // tall and top-heavy: any knock on the roof rocks it
+  }
+
+  // the serving hatch on the ice cream truck's kerb side (-x): a lit opening with tubs of ice cream, a counter
+  // and a striped awning that can be torn off
+  buildHatch(mesh, trim, head) {
+    const F = this.F, za = -1.2, zb = -0.16, zm = (za + zb) / 2, w = zb - za;
+    const yb = F.yTop(zm) - 0.06, y0 = yb + 0.17, y1 = yb + 0.6, h = y1 - y0;
+    const g = new THREE.Group(); this.root.add(g);
+    g.position.set(-(F.wPlan(zm) * 0.8 + 0.016), (y0 + y1) / 2, zm); g.rotation.y = -HP; // local x runs forward, local z points out
+    mesh(lampGeo(w + 0.08, h + 0.08, 0.03, false), trim, g, false);
+    const inside = this.mat(new THREE.MeshStandardMaterial({ color: 0x2b1d24, emissive: 0x4a2a1c, emissiveIntensity: 0.7, roughness: 0.8 }));
+    mesh(lampGeo(w, h, 0.02, false), inside, g, false).position.z = 0.012;
+    mesh(new THREE.BoxGeometry(w * 0.9, 0.03, 0.01), head, g, false).position.set(0, h / 2 - 0.05, 0.026); // the strip light inside
+    const P = [], TUBS = [0xff8db6, 0xfff3e0, 0x9fe8cf, 0x6b3a24, 0xffd23f];
+    TUBS.forEach((c, i) => P.push(tint(new THREE.BoxGeometry(0.15, 0.075, 0.02).translate((i - 2) * 0.18, -h / 2 + 0.08, 0.027), c)));
+    P.push(tint(new THREE.BoxGeometry(w + 0.12, 0.035, 0.18).translate(0, -h / 2 - 0.03, 0.09), 0xe8eaed)); // the counter
+    mesh(merge(P), this.mat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), g, false);
+    // the awning: pink and white stripes, with a valance hanging off the front edge
+    const A = [], N = 8, aw = w + 0.2, sw = aw / N;
+    for (let i = 0; i < N; i++) {
+      const c = i % 2 ? 0xfffaf4 : 0xff6fa3, x = -aw / 2 + sw * (i + 0.5);
+      A.push(tint(new THREE.BoxGeometry(sw, 0.016, 0.34).translate(x, 0, 0.17), c));
+      A.push(tint(new THREE.BoxGeometry(sw, 0.08, 0.012).translate(x, -0.04, 0.34), c));
+    }
+    const am = new THREE.Group(); g.add(am);
+    mesh(merge(A), this.mat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })), am);
+    am.position.set(0, h / 2 + 0.07, 0.02); am.rotation.x = 0.4;
+    this.part('awning', am, { hp: 7, mass: 4, half: [aw / 2, 0.05, 0.18], at: new THREE.Vector3(g.position.x - 0.15, y1 + 0.06, zm) });
   }
 
   // roof rack with a surfboard; rides on the roof, so it flies off with it
@@ -905,7 +979,7 @@ export class Car {
     for (const part of this.parts) {
       if (part.off) continue;
       const pp = this.partPos(part, _d), dist = pp.distanceTo(p);
-      const reach = 1.1 + 0.03 * dv;
+      const reach = (part.reach || 1) * (1.1 + 0.03 * dv);
       if (dist > reach) continue;
       part.hp -= Math.max(0, dv - 4.5) * (1 - dist / reach) * S.frag * loose * (0.7 + Math.random() * 0.6);
       if (part.hp <= 0 && !(part.name === 'roof' && !this.glassBroken)) this.detach(part);
@@ -918,6 +992,7 @@ export class Car {
     if (this.log) this.log('hit', dv);
   }
   partPos(part, out) {
+    if (part.at) return out.copy(part.at); // a part inside another group says where it sits on the car
     if (part.kind === 'wheel') return out.set(part.wheel.x, part.wheel.ya - part.wheel.l, part.wheel.z);
     if (part.kind === 'patch') { if (!part.c) { part.obj.geometry.computeBoundingBox(); part.c = part.obj.geometry.boundingBox.getCenter(new THREE.Vector3()); } return out.copy(part.c); }
     return out.copy(part.obj.position);

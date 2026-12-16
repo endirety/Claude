@@ -93,6 +93,10 @@ function stickerLayout(car, blower) {
   const dA = Math.max(S.wz[0] + F.archR + 0.06, F.z0 - 0.15), dB = Math.min(S.wz[1] - F.archR - 0.06, F.z1 + 0.3);
   const dc = (dA + dB) / 2, dl = dB - dA, yT = F.yTop(dc), yB = F.yBot(dc), cut = F.hw * 0.55;
   const side = (lvl, key, z, y, w, h, rep = 1) => out.push({ lvl, key, mode: 0, a: z, b: y, w, h, cut, rep });
+  if (S.cone) { // the ice cream truck wears its own signs whatever the Sponsors level: its name on the box, a cone by the hatch
+    const yb = F.yTop(-1) - 0.06; // foot of the box
+    side(0, 'icecream', F.z0 + 0.8, yb + 0.86, 1.04, 0.39); side(0, 'conepic', -0.62, yb + 0.4, 0.4, 0.4);
+  }
   const top = (lvl, key, x, z, w, h, yMin, front = false) => out.push({ lvl, key, mode: front ? 3 : 1, a: x, b: z, w, h, cut: yMin, rep: 1 });
   const back = (lvl, key, x, y, w, h, zMax) => out.push({ lvl, key, mode: 2, a: x, b: y, w, h, cut: zMax, rep: 1 });
   // 1: the big one on the doors

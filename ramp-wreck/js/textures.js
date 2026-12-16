@@ -185,13 +185,15 @@ export const plate = () => make(256, 72, (g, w, h) => {
 
 // Sponsor stickers for the cars (made-up brands), all in one atlas: [x, y, w, h] in pixels, 1024 square.
 // The roof roundels carry each car's racing number.
-export const CAR_NUMBERS = { hatch: 13, pickup: 42, muscle: 8, van: 27, monster: 99, comet: 1 };
+export const CAR_NUMBERS = { hatch: 13, pickup: 42, muscle: 8, van: 27, monster: 99, comet: 1, icecream: 31 };
 export const STICKERS = {
   crashco: [0, 0, 512, 256], bolt: [512, 0, 512, 256],
   nitro: [0, 256, 256, 128], dentz: [256, 256, 256, 128], smash: [512, 256, 256, 128], king: [768, 256, 256, 128],
   checker: [0, 384, 832, 64], // 16 repeats of a two-square pattern, so it tiles
 };
-Object.keys(CAR_NUMBERS).forEach((id, i) => { STICKERS['n_' + id] = [i * 170, 448, 170, 170]; });
+Object.keys(CAR_NUMBERS).forEach((id, i) => { STICKERS['n_' + id] = [(i % 6) * 170, 448 + Math.floor(i / 6) * 170, 170, 170]; });
+// the ice cream truck's own signs: its name on the box and a cone on the door
+STICKERS.icecream = [176, 628, 512, 192]; STICKERS.conepic = [704, 628, 192, 192];
 let stickerTex = null;
 export function stickerAtlas() {
   if (stickerTex) return stickerTex;
@@ -257,6 +259,28 @@ export function stickerAtlas() {
     cell(g, 'checker', (w, h) => { // two rows of squares between red lines
       g.fillStyle = '#e3241b'; g.fillRect(0, 2, w, 5); g.fillRect(0, h - 7, w, 5);
       for (let i = 0; i < w / 26; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#121214' : '#fbfbf6'; g.fillRect(i * 26, 6 + j * 26, 26, 26); }
+    });
+    cell(g, 'icecream', (w, h) => { // the truck's name board: pink letters on cream, with sprinkles round the edge
+      path(g, 8, 16, w - 16, h - 32, 46); g.fillStyle = '#fff8f0'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#6b3a24'; g.stroke();
+      const cols = ['#ff5c93', '#3fc9ff', '#ffd23f', '#5fd6a4', '#b36bff'], rr = rng(77);
+      for (let i = 0, n = 0; i < 200 && n < 30; i++) {
+        const x = 34 + rr() * (w - 68), y = 34 + rr() * (h - 68);
+        if (y > 52 && y < h - 52) continue; // only above and below the letters
+        g.save(); g.translate(x, y); g.rotate(rr() * Math.PI); g.fillStyle = cols[n % 5]; path(g, -10, -3.5, 20, 7, 3.5); g.fill(); g.restore(); n++;
+      }
+      text(g, 'ICE CREAM', w / 2, h / 2 + 6, LF, 100, w - 80, '#ff5c93', '#6b3a24', 14);
+    });
+    cell(g, 'conepic', (w, h) => { // a cartoon cone: waffle, two scoops and a cherry
+      g.translate(w / 2, 0); g.lineJoin = 'round';
+      const ink = '#6b3a24', cone = () => { g.beginPath(); g.moveTo(-46, 104); g.lineTo(46, 104); g.lineTo(0, 184); g.closePath(); };
+      cone(); g.fillStyle = '#e3a75c'; g.fill();
+      g.save(); cone(); g.clip(); g.strokeStyle = '#b8772f'; g.lineWidth = 4;
+      for (let i = -7; i <= 7; i++) { g.beginPath(); g.moveTo(i * 15 - 50, 104); g.lineTo(i * 15 + 50, 184); g.moveTo(i * 15 + 50, 104); g.lineTo(i * 15 - 50, 184); g.stroke(); }
+      g.restore(); cone(); g.lineWidth = 6; g.strokeStyle = ink; g.stroke();
+      const blob = (x, y, r, c) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.lineWidth = 6; g.strokeStyle = ink; g.stroke(); };
+      blob(0, 90, 46, '#ff8db6'); blob(0, 52, 38, '#9fe8cf');
+      g.beginPath(); g.moveTo(2, 14); g.quadraticCurveTo(8, 0, 22, -6); g.lineWidth = 5; g.strokeStyle = ink; g.stroke();
+      blob(0, 20, 12, '#e0142f');
     });
     for (const id in CAR_NUMBERS) cell(g, 'n_' + id, (w, h) => { // racing roundel
       g.beginPath(); g.arc(w / 2, h / 2, 80, 0, Math.PI * 2); g.fillStyle = '#121214'; g.fill();

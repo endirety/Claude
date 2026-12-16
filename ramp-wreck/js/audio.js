@@ -315,6 +315,7 @@ let nextT = 0, stepI = 0, bells = false, synth = false;
 // each arena's touch on the music: sleigh bells over the beat in the snow, a synth arpeggio and claps in the city
 export function setFlavor(arena) { bells = arena === 'snow'; synth = arena === 'city'; }
 function schedule() {
+  if (jg && ok()) jingleSchedule();
   if (!ok() || !musicOn) { if (ac) nextT = ac.currentTime + 0.05; return; }
   if (nextT < ac.currentTime) nextT = ac.currentTime + 0.05;
   while (nextT < ac.currentTime + 0.15) { musicStep(stepI, nextT); nextT += ST; stepI = (stepI + 1) % 128; }
@@ -352,4 +353,61 @@ function musicStep(i, t) {
     return;
   }
   if (s % 2 === 0) { const iv = maj ? [0, 4, 7] : [0, 3, 7], m = root + 12 + iv[ARP[(s / 2) % 8]]; tone(t, mtof(m), mtof(m), ST * 1.6, 0.06, 'square', mus); }
+}
+
+// ---------- the ice cream truck's chimes: a tune from a tinny roof speaker that winds down like a broken music box ----------
+// [note, eighths]: 8 bars in C, then round again
+const JINGLE = [
+  [76, 1], [79, 1], [84, 2], [79, 1], [76, 1], [84, 2], [86, 1], [84, 1], [83, 1], [81, 1], [79, 4],
+  [77, 1], [81, 1], [86, 2], [81, 1], [77, 1], [86, 2], [88, 1], [86, 1], [84, 1], [83, 1], [84, 4],
+  [79, 1], [81, 1], [79, 1], [76, 1], [84, 2], [76, 2], [77, 1], [79, 1], [77, 1], [74, 1], [83, 2], [74, 2],
+  [76, 1], [77, 1], [79, 1], [81, 1], [83, 1], [84, 1], [86, 1], [88, 1], [84, 2], [79, 2], [84, 4],
+];
+const JBASS = [[60, 64], [67, 71], [65, 69], [60, 64], [60, 64], [67, 71], [65, 67], [60, 64]]; // each bar: a low note on beats 1 and 3, another on 2 and 4
+const JE = 0.2; // seconds per eighth
+let jg = null, jbus = null;
+function jingleBus() {
+  if (jbus) return jbus;
+  jbus = gainNode(0);
+  const hp = biquad('highpass', 420, 0.7), pk = biquad('peaking', 1900, 1.1, 6), sh = ac.createWaveShaper(), lp = biquad('lowpass', 5200, 0.7), g = gainNode(0.55);
+  sh.curve = shaper(2.4); sh.oversample = '2x';
+  jbus.connect(hp); hp.connect(pk); pk.connect(sh); sh.connect(lp); lp.connect(g); g.connect(sfx);
+  return jbus;
+}
+function chime(t, f, len, v) { // a bright music-box note: a triangle and a quick high ping
+  const o1 = ac.createOscillator(), o2 = ac.createOscillator(), g1 = ac.createGain(), g2 = ac.createGain();
+  o1.type = 'triangle'; o1.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 4.02;
+  env(g1, t, 0.008, 0.16 * v, 0.45 + len * 0.5); env(g2, t, 0.004, 0.05 * v, 0.12);
+  o1.connect(g1); o2.connect(g2); g1.connect(jbus); g2.connect(jbus);
+  o1.start(t); o2.start(t); o1.stop(t + 0.5 + len * 0.5); o2.stop(t + 0.16);
+}
+// on: start the tune (bars: play only that many bars, for a taste in the garage); off: stop it
+export function jingle(on, bars = 0) {
+  if (!ac) return;
+  const now = ac.currentTime, b = jingleBus();
+  if (on) {
+    if (jg && !jg.dying && !jg.stopAt === !bars) return;
+    jg = { i: 0, pos: 0, t: now + 0.06, rate: 1, dying: false, stopAt: bars ? bars * 8 : 0 };
+    b.gain.cancelScheduledValues(now); b.gain.setTargetAtTime(1, now, 0.01);
+  } else if (jg) { jg = null; b.gain.cancelScheduledValues(now); b.gain.setTargetAtTime(0, now, 0.06); }
+}
+// the crash: each note comes slower and flatter, a little out of tune, until it stops
+export function jingleBreak() { if (jg && !jg.dying) jg.dying = true; }
+export const jingleOn = () => !!jg;
+function jingleSchedule() {
+  while (jg && jg.t < ac.currentTime + 0.15) {
+    const [m, len] = JINGLE[jg.i], J = jg;
+    let k = 1, end = false;
+    if (J.dying) { J.rate *= 0.8; k = J.rate * (1 + (R() - 0.5) * 0.05); end = J.rate < 0.33; }
+    const step = JE / (J.dying ? J.rate : 1), dur = Math.min(len * step, 0.75);
+    chime(J.t, mtof(m) * k, Math.min(dur, 0.8), J.dying ? 0.8 + J.rate * 0.2 : 1);
+    for (let b = Math.ceil(J.pos / 2) * 2; b < J.pos + len; b += 2) { // the low notes on the beats under this note
+      const [lo, hi] = JBASS[Math.floor(b / 8) % 8];
+      chime(J.t + (b - J.pos) * step, mtof((b / 2) % 2 ? hi : lo) * k, 0.25, 0.5);
+    }
+    J.t += dur; J.pos += len; J.i = (J.i + 1) % JINGLE.length; if (J.i === 0) J.pos = 0;
+    if (end || (J.stopAt && J.pos >= J.stopAt)) { // let the last note ring, then close the speaker
+      jbus.gain.setTargetAtTime(0, J.t + 0.35, 0.12); jg = null;
+    }
+  }
 }

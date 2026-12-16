@@ -77,6 +77,8 @@ const GROUND = { // dust kicked up and tyre marks left, per arena
 };
 const CONF = ['#ff4a1c', '#ffd23f', '#3fd0ff', '#7cff5a', '#ff5fa2', '#a873ff', '#ffffff'].map(h => new THREE.Color(h));
 export const GOLD = ['#ffd23f', '#ffb514', '#fff0a6', '#e89a00'].map(h => new THREE.Color(h)); // coins for the lucky horseshoe
+const SPRINKLES = ['#ff4f8b', '#3fc9ff', '#ffd23f', '#ffffff', '#b36bff', '#4fd88f'].map(h => new THREE.Color(h));
+const SCOOPS = ['#ff8db6', '#9fe8cf', '#fff3e0', '#7a4528', '#ffe07a'].map(h => new THREE.Color(h));
 const R = Math.random, rs = (a = 1) => (R() - 0.5) * 2 * a;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -227,6 +229,18 @@ export class FX {
     for (let i = 0; i < 12; i++) this.shard(pos, _v.set(vel.x * 0.5 + rs(6), vel.y * 0.3 + 2 + R() * 6, vel.z * 0.5 + rs(6)), paper, 0.1 + R() * 0.1, 3 + R() * 2);
     for (let i = 0; i < 6; i++) this.shard(pos, _v.set(vel.x * 0.4 + rs(5), 3 + R() * 6, vel.z * 0.4 + rs(5)), 0xffcf3f, 0.045, 3.5 + R() * 1.5, 4);
     this.confetti(pos, 24, 0.7);
+  }
+
+  // the ice cream truck hits hard: lumps of ice cream, bits of waffle cone, soft splats and a shower of sprinkles
+  creamBurst(pos, vel, k = 1) {
+    const n = Math.round(9 * k);
+    for (let i = 0; i < n; i++) this.shard(pos, _v.set(vel.x * 0.5 + rs(6), vel.y * 0.3 + 3 + R() * 7, vel.z * 0.5 + rs(6)), SCOOPS[i % SCOOPS.length], 0.15 + R() * 0.14, 3.5 + R() * 2);
+    for (let i = 0; i < 5; i++) this.shard(pos, _v.set(vel.x * 0.5 + rs(5), 2 + R() * 6, vel.z * 0.5 + rs(5)), 0xd99a4e, 0.09 + R() * 0.06, 3.5 + R() * 2, 2.2);
+    for (let i = 0; i < n; i++) {
+      const c = SCOOPS[i % 3], a = R() * 6.28, sp = 1.5 + R() * 4;
+      this.p(0, pos.x + rs(0.4), pos.y + R() * 0.6, pos.z + rs(0.4), vel.x * 0.25 + Math.cos(a) * sp, 1 + R() * 3, vel.z * 0.25 + Math.sin(a) * sp, 0.7 + R() * 0.6, 0.5 + R() * 0.3, 1.3 + R() * 0.8, c, c, 0.75, 2, 1.2);
+    }
+    this.confetti(pos, Math.round(36 * k), 0.75, SPRINKLES);
   }
 
   popup(text, pos, cls = '') {
