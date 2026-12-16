@@ -14,7 +14,7 @@ const STEP = 1 / 65; // game seconds between samples
 const MAX = 4000; // samples kept: about a minute
 const CW = 13; // numbers per car sample before the wheels: position, rotation, boost, engine sound
 const FX_NAMES = ['smoke', 'dust', 'fire', 'sparks', 'flame', 'trail', 'skid', 'explosion', 'confetti', 'shard', 'shatter', 'splinters', 'shake'];
-const SND_NAMES = ['impact', 'glass', 'boom', 'wood', 'thud', 'part', 'swoosh', 'ring', 'pin', 'strike', 'cheer'];
+const SND_NAMES = ['impact', 'glass', 'boom', 'wood', 'thud', 'part', 'swoosh', 'ring', 'pin', 'strike', 'cheer', 'target'];
 const HIDE = new THREE.Matrix4().compose(new THREE.Vector3(0, -50, 0), new THREE.Quaternion(), new THREE.Vector3(0, 0, 0));
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
@@ -29,12 +29,14 @@ class Buf {
   }
 }
 
-export function createReplay({ fx, snd, stands, ui, heightAt }) {
+export function createReplay({ fx, snd, stands, ui, heightAt, extra = [] }) {
   let R = null, P = null, depth = 0; // R: the recording, P: the playback
 
   // effects, sounds, the crowd and screen flashes are logged while recording (outermost calls only,
   // so an explosion isn't logged again as the fire and sparks it is made of)
+  const objs = {};
   const hook = (obj, names, ch) => {
+    objs[ch] = obj;
     for (const k of names) {
       const f = obj[k];
       if (typeof f !== 'function') continue;
@@ -46,6 +48,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt }) {
     }
   };
   hook(fx, FX_NAMES, 'fx'); hook(snd, SND_NAMES, 'snd'); hook(stands, ['cheer'], 'crowd'); hook(ui, ['flash'], 'ui');
+  for (const [obj, names, ch] of extra) hook(obj, names, ch);
 
   // ---------- recording ----------
   function begin(car, props, rings) {
@@ -181,10 +184,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt }) {
         else if (e.k === 'eject') car.seated.visible = false;
       } else if (e.ch === 'ring') { const r = R.rings.list[a[0]]; if (r) { r.passed = true; r.hit = a[1]; r.t = 0; } }
       else if (e.ch === 'fx') { if (e.k === 'skid' || !silent) fx[e.k](...a); }
-      else if (silent) continue;
-      else if (e.ch === 'snd') snd[e.k](...a);
-      else if (e.ch === 'crowd') stands.cheer(...a);
-      else if (e.ch === 'ui') ui.flash(...a);
+      else if (!silent) objs[e.ch][e.k](...a); // sounds, the crowd, screen flashes, the target
     }
   }
 
@@ -326,6 +326,7 @@ export function createReplay({ fx, snd, stands, ui, heightAt }) {
     begin, setRec, now, sample, ready, start, step, camera, engine, finish,
     clear() { R = null; P = null; },
     get playing() { return !!P; },
+    get touched() { return !!P && R.touchT !== null && P.clock >= R.touchT; },
     get slow() { return !!P && P.rateNow < 0.55; },
     get info() { return R && { n: R.T.n, ev: R.ev.length, tracks: R.tracks.length, launchT: R.launchT, touchT: R.touchT, clock: P && P.clock, tE: P && P.tE, shot: P && P.shot && P.shot.k }; },
   };

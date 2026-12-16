@@ -85,7 +85,7 @@ export const PROPS = {
 };
 
 // Cash for each part of a run, before multipliers.
-export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250, ring: 40, gold: 150 };
+export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250, ring: 40, gold: 150, target: 100, bull: 300 };
 
 // Goals: three are active at once; each kind gets harder every time one is done.
 // stat names the number from a run that is compared with the step.
@@ -103,6 +103,8 @@ export const MISSIONS = {
   strike: { steps: [1, 1, 1], stat: 'strikes', text: () => 'Bowl a STRIKE: all 10 pins down' },
   rings: { steps: [1, 2, 3, 4, 6], stat: 'rings', text: v => (v === 1 ? 'Fly through a ring' : `Fly through ${v} rings in one run`) },
   gold: { steps: [1, 1], stat: 'gold', text: () => 'Fly through the gold ring', minBest: 150 }, // needs nitro left for the air
+  target: { steps: [1, 1, 1], stat: 'target', text: () => 'Land on the target' },
+  bull: { steps: [1, 1], stat: 'bull', text: () => 'Land dead centre: BULLSEYE', minBest: 60 },
 };
 export const missionReward = tier => Math.round((60 + 40 * tier) * 1.42 ** tier / 10) * 10;
 const FIRST_GOALS = ['jump', 'flips', 'smash'];

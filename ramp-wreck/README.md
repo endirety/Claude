@@ -12,6 +12,7 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/car.js`: procedural 3D cars, paint finishes (gloss, matte, metal flake, chrome, colour shift), suspension, air control, dents, parts that fly off, crash-test dummy.
 - `js/props.js`: things to smash on the landing field (crates, barrels, explosive barrels, tyres, cones, junk cars, giant bowling pins).
 - `js/rings.js`: stunt rings placed along each car's flight path; flying through one gives cash and a speed kick, and the last one is a harder gold ring.
+- `js/target.js`: the painted landing target (red and cream rings, a glowing arrow above it); touching down on it pays a bonus, and the yellow centre pays a bigger BULLSEYE bonus.
 - `js/replay.js`: records each run and plays it back like a TV replay (cameras at the lip, alongside the flight and at the crash, slow motion at the big hit); the REPLAY button on the results card starts it.
 - `js/fx.js`: particles (dust, smoke, fire, sparks, nitro), tyre marks, confetti, glass and wood shards, cash popups, camera shake.
 - `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.

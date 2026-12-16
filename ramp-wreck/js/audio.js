@@ -188,6 +188,13 @@ export const play = {
     burst(t, 0.07, 0.3 + s * 0.3, 'bandpass', 2300 + R() * 500, 2.2);
     tone(t, f, f * 0.8, 0.09, 0.16 + s * 0.12, 'triangle'); tone(t + 0.004, f * 1.72, f * 1.5, 0.05, 0.08, 'triangle');
   },
+  target(k = 1) { // landing on the target: a deep thump and a bell; the bullseye gets a fanfare and the crowd
+    if (!ok()) return; const t = ac.currentTime;
+    tone(t, 130, 48, 0.4, 0.7); burst(t, 0.22, 0.35, 'lowpass', 900);
+    const notes = k === 2 ? [523, 659, 784, 1047, 1319, 1568] : [784, 1175, 1568];
+    notes.forEach((f, i) => { tone(t + 0.07 + i * 0.075, f, f, k === 2 ? 0.42 : 0.32, 0.13, 'square'); tone(t + 0.07 + i * 0.075, f * 2, f * 2, 0.22, 0.035, 'sine'); });
+    if (k === 2) play.cheer(1);
+  },
   strike() { // fanfare and the crowd going wild
     if (!ok()) return; const t = ac.currentTime;
     [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(t + i * 0.07, f, f, 0.3, 0.14, 'square'));

@@ -804,7 +804,7 @@ export class Car {
     if (dv > 2.2) this.lastHit = 0;
     // the rear wheels still roll over the lip for a moment after launch: that is not a landing
     if (!this.touched && (dv > 2.2 || this.grounded > 0) && this.sinceLaunch > 0.3 && t.z > 2) {
-      this.touched = true; this.landZ = t.z; this.events.push({ type: 'land', z: t.z });
+      this.touched = true; this.landZ = t.z; this.events.push({ type: 'land', z: t.z, x: t.x });
       const r = rb.rotation(); this.cleanT = 1 - 2 * (r.x * r.x + r.z * r.z) > 0.8 ? 0 : -1;
     }
     // a clean landing: still upright on (at least) three wheels a moment after touching down

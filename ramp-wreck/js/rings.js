@@ -11,21 +11,26 @@ const BULBS = 18, MAX = 7, WHITE = new THREE.Color(1, 1, 1);
 
 // Simulate the ideal run: the ramp with nitro held (same maths as Car.railsStep), then the flight
 // with gravity, wing lift, drag and any nitro left (along the velocity). Normal rings kick the car
-// as it passes them, so later rings follow the kicked path.
-export function planRings(P, car, ups) {
+// as it passes them, so later rings follow the kicked path. landZ: where that perfect run comes down;
+// minZ: where a run without any nitro does.
+export const planRings = (P, car, ups) => planRun(P, car, ups).rings;
+export function planRun(P, car, ups) {
   const S = car.S, dt = 1 / 60;
-  let s = P.carStartS, v = 0, fuel = 1.2 + ups.nitro * 0.45;
   const vTop0 = S.speed * (1 + 0.12 * ups.engine), acc = S.acc * (1 + 0.04 * ups.engine), nb = 10 * (S.nb || 1);
-  for (let i = 0; i < 20000 && s < P.len; i++) {
-    const q = P.at(s), boost = fuel > 0, vTop = vTop0 * (boost ? 1.3 : 1);
-    let a = acc * clamp((vTop - v) / (0.3 * vTop), 0, 1);
-    if (boost) { a += nb; fuel = Math.max(0, fuel - dt); }
-    a += -GRAVITY * Math.sin(q.a) - 0.00035 * v * v - 0.12;
-    v = Math.max(0, v + a * dt); s += v * dt;
-  }
-  const q = P.at(P.len), su = car.su, load = Math.cos(q.a) + v * v * q.k / GRAVITY;
-  const l = clamp(su.L0 - su.sag * load, su.lmin, su.L0), hb = S.r - (car.F.yW + su.ls) + l;
-  const start = { y: q.y + Math.cos(q.a) * hb, z: q.z - Math.sin(q.a) * hb, vy: v * Math.sin(q.a), vz: v * Math.cos(q.a), fuel };
+  const ramp = fuel => { // down the ramp, nitro held while it lasts: the launch at the lip
+    let s = P.carStartS, v = 0;
+    for (let i = 0; i < 20000 && s < P.len; i++) {
+      const q = P.at(s), boost = fuel > 0, vTop = vTop0 * (boost ? 1.3 : 1);
+      let a = acc * clamp((vTop - v) / (0.3 * vTop), 0, 1);
+      if (boost) { a += nb; fuel = Math.max(0, fuel - dt); }
+      a += -GRAVITY * Math.sin(q.a) - 0.00035 * v * v - 0.12;
+      v = Math.max(0, v + a * dt); s += v * dt;
+    }
+    const q = P.at(P.len), su = car.su, load = Math.cos(q.a) + v * v * q.k / GRAVITY;
+    const l = clamp(su.L0 - su.sag * load, su.lmin, su.L0), hb = S.r - (car.F.yW + su.ls) + l;
+    return { y: q.y + Math.cos(q.a) * hb, z: q.z - Math.sin(q.a) * hb, vy: v * Math.sin(q.a), vz: v * Math.cos(q.a), fuel };
+  };
+  let start = ramp(0);
   const fly = (zs, onRing) => {
     let { y, z, vy, vz, fuel: f } = start, k = 0;
     for (let i = 0; i < 6000; i++) {
@@ -40,16 +45,18 @@ export function planRings(P, car, ups) {
     }
     return z;
   };
+  const minZ = fly(null);
+  start = ramp(1.2 + ups.nitro * 0.45);
   const D0 = fly(null);
   const n = clamp(Math.round(D0 / 40), 1, 6), zs = [];
   for (let i = 0; i < n; i++) zs.push(D0 * (0.2 + 0.65 * (i + 0.5) / n));
   const rings = [];
-  fly(zs, (i, y) => {
+  const landZ = fly(zs, (i, y) => {
     const gold = n >= 2 && i === n - 1;
     rings.push({ z: zs[i], y: Math.max(RING_R + 0.5, y + (gold ? RING_R + 4 : 0)), x: 0, gold });
     return gold ? null : RING_KICK;
   });
-  return rings;
+  return { rings, landZ, minZ };
 }
 
 export function createRings(scene) {

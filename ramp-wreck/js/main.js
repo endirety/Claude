@@ -11,8 +11,9 @@ import { FX } from './fx.js';
 import { createUI } from './ui.js';
 import { createPost } from './post.js';
 import { setFlameHdr } from './car.js';
-import { createRings, planRings, RING_KICK } from './rings.js';
+import { createRings, planRun, RING_KICK } from './rings.js';
 import { createReplay } from './replay.js';
+import { createTarget } from './target.js';
 
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -26,7 +27,7 @@ const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator
 const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
-let S, ui, renderer, camera, W, props, fx, rings, replay, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
+let S, ui, renderer, camera, W, props, fx, rings, replay, target, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
 const _dbs = new THREE.Vector2();
 let state = 'boot', busy = false, time = 0, timeScale = 1, slowT = 0, run = null, previewId = null, garageAngle = 0.6;
 const input = { nitro: false, back: false, fwd: false, kNitro: false, kBack: false, kFwd: false };
@@ -55,7 +56,7 @@ const H = {
     S.time = order[(order.indexOf(S.time) + 1) % order.length]; writeSave(S);
     SND.play.swoosh(); ui.render(S);
     ui.fade(true); await sleep(230);
-    W.setTime(S.time);
+    W.setTime(S.time); target.setTime(S.time);
     ui.fade(false); busy = false;
   },
   buyUp(id) {
@@ -96,6 +97,7 @@ const H = {
     SND.play.click();
     ui.fade(true); await sleep(240);
     if (state !== 'results' || !replay.start()) { ui.fade(false); busy = false; return; }
+    target.reset();
     slowT = 0; timeScale = 1; popQ.length = 0;
     state = 'replay'; ui.show('replay'); SND.setDuck(0.55);
     ui.fade(false);
@@ -150,9 +152,14 @@ async function startRun() {
   car = new Car(carSpec(S.car, paintOf(S.car)), W.scene);
   W.scene.add(car.group);
   car.startRails(W.track, S.up);
-  rings.build(planRings(W.track, car, S.up));
+  const plan = planRun(W.track, car, S.up);
+  rings.build(plan.rings);
+  { // the first run's target is where holding the nitro takes you; after that it moves, so the nitro has to be judged
+    const hi = plan.landZ, lo = Math.min(hi, Math.max(plan.minZ + 3, hi * 0.72));
+    target.place(S.runs === 0 ? hi : lo + Math.random() * (hi - lo));
+  }
   replay.begin(car, props, rings);
-  run = { t: 0, simT: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, prevP: null };
+  run = { t: 0, simT: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, target: 0, prevP: null };
   slowT = 0; timeScale = 1; popQ.length = 0;
   state = 'countdown'; ui.show('countdown');
   cam.snap = true; camera.clearViewOffset();
@@ -173,7 +180,7 @@ async function toGarage() {
   ui.fade(true); await sleep(260);
   freeWorld();
   if (car) { car.dispose(); car = null; }
-  fx.clear(); props.reset(); rings.clear(); replay.clear();
+  fx.clear(); props.reset(); rings.clear(); replay.clear(); target.clear();
   state = 'garage'; ui.show('garage'); ui.render(S);
   showGarageCar(previewId || S.car);
   cam.snap = true;
@@ -193,7 +200,7 @@ function runCash() {
   const dist = run.landed ? run.landZ : Math.max(0, car.group.position.z);
   const tumble = run.landed ? Math.max(0, car.maxZ - run.landZ) * 0.5 : 0;
   const c = car.flipCount;
-  const base = dist * PAY.perMeter + tumble + car.airTime * PAY.perAirSecond + (c.back + c.front) * PAY.perFlip + c.roll * PAY.perRoll + car.damage * PAY.perDamage + run.smashCash + (car.ejected ? PAY.eject : 0) + (run.clean ? PAY.clean : 0) + run.strikes * PAY.strike + run.rings * PAY.ring + run.gold * PAY.gold;
+  const base = dist * PAY.perMeter + tumble + car.airTime * PAY.perAirSecond + (c.back + c.front) * PAY.perFlip + c.roll * PAY.perRoll + car.damage * PAY.perDamage + run.smashCash + (car.ejected ? PAY.eject : 0) + (run.clean ? PAY.clean : 0) + run.strikes * PAY.strike + run.rings * PAY.ring + run.gold * PAY.gold + (run.target === 2 ? PAY.bull : run.target === 1 ? PAY.target : 0);
   return base * carById(S.car).mult * (1 + S.up.sponsor * 0.15);
 }
 
@@ -216,6 +223,7 @@ function finishRun() {
     run.strikes ? ['Strike!', run.strikes > 1 ? `×${run.strikes}` : '10 pins', run.strikes * PAY.strike] : null,
     run.rings ? ['Rings', `×${run.rings}`, run.rings * PAY.ring] : null,
     run.gold ? ['Gold ring', run.gold > 1 ? `×${run.gold}` : '', run.gold * PAY.gold] : null,
+    run.target ? [run.target === 2 ? 'Bullseye!' : 'Landed on target', '', run.target === 2 ? PAY.bull : PAY.target] : null,
   ].filter(Boolean);
   const sub = rows.reduce((a, r) => a + r[2], 0);
   const carMult = carById(S.car).mult, spon = 1 + S.up.sponsor * 0.15;
@@ -240,7 +248,7 @@ function finishRun() {
   ui.show('results'); ui.hint('');
   if (record) SND.play.record();
   SND.setDuck(1);
-  window.__lastRun = { dist, total, rows, dmg, flips, rolls: c.roll, smashed: run.smashed, ejected: car.ejected, clean: run.clean, pins: run.pins, strikes: run.strikes, rings: run.rings, gold: run.gold, goals: run.goalsDone.slice(), active: S.ms.active.slice() };
+  window.__lastRun = { dist, total, rows, dmg, flips, rolls: c.roll, smashed: run.smashed, ejected: car.ejected, clean: run.clean, pins: run.pins, strikes: run.strikes, rings: run.rings, gold: run.gold, target: run.target, goals: run.goalsDone.slice(), active: S.ms.active.slice() };
 }
 
 // ---------- physics ----------
@@ -309,6 +317,20 @@ function onRing(r) {
   run.boostK = 1; W.stands.cheer(r.gold ? 0.9 : 0.5);
 }
 
+// came down on the painted target: a bonus, and a big one dead centre
+function onTarget(k) {
+  run.target = k;
+  const pos = _w.set(0, 1.2, target.z);
+  target.flash(k); SND.play.target(k);
+  if (k === 2) {
+    ui.trick('BULLSEYE!', 'gold'); buzzT = 0; buzz([40, 30, 90]); W.stands.cheer(1);
+    fx.confetti(pos, 130, 1.1); pop(`BULLSEYE! +$${PAY.bull}`, _v.set(0, 3.2, target.z), 'big', 5.5);
+  } else {
+    ui.trick('ON TARGET!'); buzz(45); W.stands.cheer(0.7);
+    fx.confetti(pos, 60, 0.9); pop(`+$${PAY.target}`, _v.set(0, 3, target.z), '', 4.6);
+  }
+}
+
 function explode(p, pos) {
   props.remove(p, rw);
   run.booms++;
@@ -365,7 +387,12 @@ function handleEvents() {
       run.landed = true; run.landZ = Math.max(0, e.z); buzz(40);
       { const k = clamp(run.landZ / 160, 0.3, 1); W.stands.cheer(k); SND.play.cheer(k * 0.8); }
       pop(`${Math.round(run.landZ)} m`, _v.copy(car.group.position).setY(car.group.position.y + 2), 'big', 5);
-      if (run.landZ > S.best && S.best > 0) { ui.trick('NEW RECORD!', 'gold'); SND.play.record(); fx.confetti(_v.copy(car.group.position).setY(car.group.position.y + 1.5), 110); }
+      const tk = target.score(e.x || 0, e.z);
+      if (tk) onTarget(tk);
+      if (run.landZ > S.best && S.best > 0) {
+        if (tk) setTimeout(() => { if (state === 'run') ui.trick('NEW RECORD!', 'gold'); }, 1200); else ui.trick('NEW RECORD!', 'gold');
+        SND.play.record(); fx.confetti(_v.copy(car.group.position).setY(car.group.position.y + 1.5), 110);
+      }
       ui.hint('');
     }
   }
@@ -375,7 +402,7 @@ function handleEvents() {
 // ---------- goals ----------
 function runStats() {
   const c = car.flipCount;
-  return { dist: run.landed ? run.landZ : 0, flips: c.back + c.front, smashed: run.smashed, air: car.airTime, kmh: run.maxSpeed * 3.6, dmg: car.damage, booms: run.booms, eject: car.ejected ? 1 : 0, clean: run.clean ? 1 : 0, pins: run.pins, strikes: run.strikes, rings: run.rings + run.gold, gold: run.gold };
+  return { dist: run.landed ? run.landZ : 0, flips: c.back + c.front, smashed: run.smashed, air: car.airTime, kmh: run.maxSpeed * 3.6, dmg: car.damage, booms: run.booms, eject: car.ejected ? 1 : 0, clean: run.clean ? 1 : 0, pins: run.pins, strikes: run.strikes, rings: run.rings + run.gold, gold: run.gold, target: run.target ? 1 : 0, bull: run.target === 2 ? 1 : 0 };
 }
 function checkGoals() {
   const st = runStats();
@@ -579,7 +606,7 @@ function resize() {
 function setBloom(on) {
   if (!on && post) { post.dispose(); post = null; console.log('bloom off'); }
   if (on && !post) { try { post = createPost(renderer, { samples: mobile ? 2 : 4 }); } catch (e) { post = null; } if (post) resize(); }
-  fx.setHdr(post ? 2.4 : 1); setFlameHdr(post ? 2.6 : 1); if (rings) rings.setHdr(post ? 2.4 : 1);
+  fx.setHdr(post ? 2.4 : 1); setFlameHdr(post ? 2.6 : 1); if (rings) rings.setHdr(post ? 2.4 : 1); if (target) target.setHdr(post ? 2.4 : 1);
 }
 function adapt(dt) {
   frameAcc += dt; frames++; prT += dt;
@@ -609,6 +636,7 @@ function frame(now) {
   else if (state === 'results' && car && rw) {
     stepPhysics(dt, { lean: 0, nitro: false }); car.events.length = 0; car.sync(dt); props.sync();
   }
+  if (car && state !== 'garage' && state !== 'boot') target.update(dt * timeScale, car.group.position, state === 'replay' ? replay.touched : car.touched);
   updatePops(dt);
   engineSound(dt);
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
@@ -650,7 +678,8 @@ async function start(hot) {
     pitDecor(W.pit);
     fx = new FX(W.scene, (z, x) => W.heightAt(z, x));
     rings = createRings(W.scene);
-    replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x) });
+    target = createTarget(W.scene, (z, x) => W.heightAt(z, x)); target.setTime(S.time);
+    replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x), extra: [[target, ['flash'], 'target']] });
     setBloom(!/[?&]nobloom/.test(location.search));
     bestFlag = makeBestFlag(); W.scene.add(bestFlag); placeBestFlag();
     showGarageCar(S.car);
@@ -704,7 +733,7 @@ window.__rw = {
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
   get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
-  cheer: k => W.stands.cheer(k), setTime: t => W.setTime(t),
+  cheer: k => W.stands.cheer(k), setTime: t => { W.setTime(t); target.setTime(t); }, get target() { return target; },
   info: () => { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs.length, pr: renderer.getPixelRatio() }; },
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };
