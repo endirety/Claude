@@ -433,17 +433,21 @@ function updateCamera(dt) {
     const rect = ui.panelRect(), Wd = innerWidth, Ht = innerHeight;
     let fw = 1, fh = 1, ox = 0, oy = 0;
     if (rect && rect.width > 0) {
-      if (rect.width < Wd * 0.9) { fw = (Wd - rect.width) / Wd; ox = rect.width / 2; }
+      if (rect.width < Wd * 0.9) { fw = (Wd - rect.width) / Wd; ox = rect.width / 2; fh = (Ht - 64) / Ht; oy = -32; } // panel at the side; keep clear of the top bar
       else { fh = (rect.top - 70) / Ht; oy = (Ht - rect.top - 70) / 2; }
     }
     if (ox || oy) camera.setViewOffset(Wd, Ht, ox, oy, Wd, Ht); else camera.clearViewOffset();
     fov = aspect < 1 ? 56 : 42;
     const vh = fov * Math.PI / 360, hh = Math.atan(Math.tan(vh) * aspect);
     const half = Math.min(Math.atan(Math.tan(hh) * fw), Math.atan(Math.tan(vh) * Math.max(0.3, fh)));
-    const L = car ? car.S.L : 4.5, d = clamp((L * 0.52 + 0.3) / Math.sin(half), 6, 24);
+    // fit the car's length and height (the monster truck is tall) into the free part of the screen
+    const S0 = car ? car.S : { L: 4.5, W: 1.9, tw: 0.8, clear: 0.3, H: 0.6 }, L = S0.L, ht = S0.clear + S0.H + (car ? car.F.ch : 0.7);
+    const R = Math.max(L * 0.52, 0.5 * Math.hypot(L, Math.max(S0.W, 2 * S0.tw + (car ? car.tireW : 0.2))));
+    const vHalf = Math.atan(Math.tan(vh) * Math.max(0.3, fh));
+    const d = clamp(Math.max((R + 0.3) / Math.sin(half), (ht * 0.55 + 0.25) / Math.tan(vHalf)), 6, 24);
     const az = 0.98 + Math.sin(time * 0.13) * 0.06; // sun from the side of the view
     _t.set(PIT.x + Math.sin(az) * d, PIT_TOP + 1.0 + d * 0.12, PIT.z + Math.cos(az) * d);
-    _l.set(PIT.x, PIT_TOP + 0.75, PIT.z);
+    _l.set(PIT.x, PIT_TOP + Math.max(0.75, ht * 0.44), PIT.z);
     k = 3;
   } else if (car) {
     camera.clearViewOffset();

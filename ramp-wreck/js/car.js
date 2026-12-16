@@ -266,6 +266,21 @@ function flameMesh() {
   return g;
 }
 
+class Helix extends THREE.Curve {
+  constructor(r, h, turns) { super(); this.r = r; this.h = h; this.n = turns; }
+  getPoint(t, out = new THREE.Vector3()) { const a = t * this.n * TAU; return out.set(Math.cos(a) * this.r, t * this.h, Math.sin(a) * this.r); }
+}
+// a coil-over shock standing on y = 0, len tall: body, shaft, spring and the two mounting eyes
+function coiloverGeo(len, spring) {
+  const parts = [
+    tint(new THREE.CylinderGeometry(0.048, 0.048, len * 0.55, 10).translate(0, len * 0.3, 0), 0xc9ced6),
+    tint(new THREE.CylinderGeometry(0.022, 0.022, len * 0.5, 8).translate(0, len * 0.72, 0), 0xf2f4f7),
+    tint(new THREE.TubeGeometry(new Helix(0.078, len * 0.66, 6), 84, 0.015, 5, false).translate(0, len * 0.16, 0), spring),
+  ];
+  for (const y of [0.02, len - 0.02]) parts.push(tint(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 8).rotateZ(HP).translate(0, y, 0), 0x2b2c31));
+  return merge(parts);
+}
+
 function wheelGeos(S) {
   const big = !!S.soft, r = S.r, w = r * (big ? 0.8 : 0.62), ri = r * (big ? 0.56 : 0.66);
   const prof = [[ri, -w * 0.46], [r * 0.9, -w / 2], [r * 0.975, -w * 0.43], [r, -w * 0.3], [r, w * 0.3], [r * 0.975, w * 0.43], [r * 0.9, w / 2], [ri, w * 0.46]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -393,10 +408,12 @@ export class Car {
     side(z0, z1, -1.47, -1.02);                   // belt line under the windows
     const sideLen = (z1 - fs) - (z0 + rs), nb = Math.max(1, Math.round(sideLen / 1.25) - 1);
     for (let i = 1; i <= nb; i++) { const zb = z0 + rs + sideLen * i / (nb + 1); side(zb - 0.055, zb + 0.055, -1.3, 0.72); }
+    if (S.quarter) side(z0, z0 + S.quarter, -1.3, 0.72); // solid rear quarter panels (van)
     mesh(this.addDeform(join(frame)), paintDS);
     const roofGeo = this.addDeform(surface(F.cabin, z0 + rs * 0.82, z1 - fs * 0.82, 10, 0.6, Math.PI - 0.6, 8, false, 0.014, 0.012));
     const roof = mesh(roofGeo, roofMat);
     this.part('roof', roof, { hp: 30, mass: 18, recenter: true, kind: 'patch' });
+    if (S.rack) this.buildRack(roof, mesh, dark);
     mesh(this.addDeform(surface(F.body, z0, z1 + 0.02, 10, 0.75, Math.PI - 0.75, 8, false, 0.006)), dark); // dark interior floor
 
     // panels that can fly off
@@ -555,6 +572,81 @@ export class Car {
         w.part = this.part(`wheel${this.wheels.length}`, pivot, { hp: 26, mass: S.soft ? 90 : 22, kind: 'wheel', wheel: w });
       }
     });
+    if (S.gear) this.buildGear(mesh);
+  }
+
+  // roof rack with a surfboard; rides on the roof, so it flies off with it
+  buildRack(roof, mesh, dark) {
+    const F = this.F, za = F.z0 + 0.45, zb = F.z1 - F.fs - 0.05, zm = (za + zb) / 2;
+    const yr = F.yTop(zm) - 0.06 + F.cabH(zm), xr = F.wPlan(zm) * 0.8 - this.S.cab[5] - 0.1;
+    const bars = [];
+    for (const sx of [1, -1]) {
+      bars.push(new THREE.BoxGeometry(0.05, 0.05, zb - za).translate(sx * xr, yr + 0.1, zm));
+      for (const z of [za + 0.05, zb - 0.05]) bars.push(new THREE.BoxGeometry(0.05, 0.1, 0.06).translate(sx * xr, yr + 0.05, z));
+    }
+    for (const z of [za + 0.25, zm, zb - 0.25]) bars.push(new THREE.BoxGeometry(xr * 2, 0.035, 0.05).translate(0, yr + 0.12, z));
+    mesh(merge(bars), dark, roof);
+    const len = Math.min(1.25, (zb - za) / 2 + 0.25);
+    const board = merge([
+      tint(new THREE.SphereGeometry(1, 24, 10).scale(0.29, 0.045, len), 0xff8a1c),
+      tint(new THREE.SphereGeometry(1, 24, 10).scale(0.06, 0.047, len * 0.97), 0xfff4e0),
+      tint(new THREE.BoxGeometry(0.012, 0.12, 0.16).translate(0, -0.06, -len * 0.8), 0x17181b), // fin
+    ]);
+    const bm = mesh(board, this.mat(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, clearcoat: 1, vertexColors: true })), roof);
+    bm.position.set(0.12, yr + 0.21, zm); bm.rotation.set(0, 0.04, Math.PI);
+  }
+
+  // monster truck running gear under the body: frame, solid axles with diffs, coil-overs,
+  // trailing links and driveshafts. The axles follow the wheels; the rest stretches to fit.
+  buildGear(mesh) {
+    const S = this.S, F = this.F, [zr, zf] = S.wz, zm = (zr + zf) / 2, yF = -F.hh - 0.06;
+    const metal = this.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.42, vertexColors: true }));
+    const frame = [], dk = 0x2e3036;
+    for (const sx of [1, -1]) frame.push(tint(new THREE.BoxGeometry(0.1, 0.14, zf - zr + 0.9).translate(sx * 0.42, yF, zm), dk));
+    for (const z of [zr - 0.3, zm, zf + 0.3]) frame.push(tint(new THREE.BoxGeometry(0.84, 0.09, 0.09).translate(0, yF, z), dk));
+    frame.push(tint(new THREE.BoxGeometry(0.3, 0.24, 0.46).translate(0, yF - 0.14, zm), 0x3a3c42)); // transfer case
+    mesh(merge(frame), metal, this.group, false);
+    const half = S.tw - this.tireW * 0.42, rod = new THREE.CylinderGeometry(1, 1, 1, 8), axleParts = [
+      tint(new THREE.CylinderGeometry(0.085, 0.085, half * 2, 12).rotateZ(HP), dk),
+      tint(new THREE.SphereGeometry(0.2, 16, 12).scale(1, 0.92, 1.15).translate(0, -0.03, 0), 0x55585f),
+      tint(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 14).rotateX(HP).translate(0, -0.03, 0.2), S.rim),
+    ];
+    for (const sx of [1, -1]) axleParts.push(tint(new THREE.CylinderGeometry(0.13, 0.11, 0.16, 12).rotateZ(HP).translate(sx * (half - 0.08), 0, 0), dk));
+    const axleGeo = merge(axleParts); this.geos.push(rod);
+    this.gear = { axles: [], rods: [] };
+    const rodMesh = (thick, col) => { const m = mesh(rod, this.mat(new THREE.MeshStandardMaterial({ color: col, metalness: 0.6, roughness: 0.4 })), this.group, false); m.userData.t = thick; return m; };
+    S.wz.forEach(wz => {
+      const L = this.wheels.find(w => w.z === wz && w.x > 0), R = this.wheels.find(w => w.z === wz && w.x < 0);
+      const ax = mesh(axleGeo, metal, this.group);
+      const toMid = Math.sign(zm - wz), coils = [], links = []; // the diff cover faces the middle
+      const len = Math.hypot(0.06, -F.hh + 0.04 - F.yW), cg = coiloverGeo(len, S.rim); this.geos.push(cg);
+      for (const sx of [1, -1]) for (const dz of [-0.17, 0.17]) {
+        const c = mesh(cg, metal, this.group, false);
+        coils.push({ m: c, s: sx * (half - 0.3), dz, top: new THREE.Vector3(sx * (half - 0.36), -F.hh + 0.04, wz + dz), len });
+      }
+      for (const sx of [1, -1]) links.push({ m: rodMesh(0.032, 0x3a3c42), s: sx * 0.42, top: new THREE.Vector3(sx * 0.42, yF, wz + toMid * 0.95) });
+      const shaft = { m: rodMesh(0.045, 0x9ea3ab), top: new THREE.Vector3(0, yF - 0.14, zm + Math.sign(wz - zm) * 0.23) };
+      this.gear.axles.push({ ax, L, R, wz, toMid, coils, links, shaft });
+    });
+    this.syncGear();
+  }
+  syncGear() {
+    const stretch = (m, a, b, thick) => {
+      _d.subVectors(b, a); const len = _d.length();
+      m.position.addVectors(a, b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(_up.set(0, 1, 0), _d.multiplyScalar(1 / (len || 1))); m.scale.set(thick, len, thick);
+    };
+    for (const A of this.gear.axles) {
+      const yL = A.L.ya - A.L.l, yR = A.R.ya - A.R.l, xL = A.L.x, xR = A.R.x;
+      const cy = (yL + yR) / 2, th = Math.atan2(yL - yR, xL - xR), c = Math.cos(th), sn = Math.sin(th);
+      A.ax.position.set(0, cy, A.wz); A.ax.rotation.set(0, A.toMid > 0 ? 0 : Math.PI, A.toMid > 0 ? th : -th);
+      const at = (s, dz, out) => out.set(s * c, cy + s * sn, A.wz + dz);
+      for (const k of A.coils) {
+        at(k.s, k.dz, _a); _d.subVectors(k.top, _a); const len = _d.length();
+        k.m.position.copy(_a); k.m.quaternion.setFromUnitVectors(_up.set(0, 1, 0), _d.multiplyScalar(1 / len)); k.m.scale.set(1, len / k.len, 1);
+      }
+      for (const k of A.links) stretch(k.m, at(k.s, 0, _b), k.top, k.m.userData.t);
+      stretch(A.shaft.m, at(0, A.toMid * 0.22, _c), A.shaft.top, A.shaft.m.userData.t);
+    }
   }
 
   // ---------- garage / rails ----------
@@ -562,6 +654,7 @@ export class Car {
     this.group.position.set(pos.x, pos.y + this.rideH, pos.z);
     this.group.quaternion.setFromAxisAngle(_a.set(0, 1, 0), rotY);
     for (const w of this.wheels) { w.l = this.su.ls; w.pivot.position.set(w.x, w.ya - w.l, w.z); }
+    if (this.gear) this.syncGear();
   }
   startRails(P, ups) {
     this.P = P; this.ups = ups; this.mode = 'rails'; this.s = P.carStartS; this.v = 0; this.t = 0;
@@ -884,6 +977,7 @@ export class Car {
       w.pivot.position.set(w.x, w.ya - w.l, w.z);
       w.ang = (w.ang + w.spin * dt) % TAU; w.spinner.rotation.x = w.ang;
     }
+    if (this.gear) this.syncGear();
     for (const g of this.deform) if (g.userData.dirty) { g.computeVertexNormals(); g.userData.dirty = false; }
     for (const list of [this.debris, this.ragdoll]) for (const d of list) {
       if (!d.body) continue;
