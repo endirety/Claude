@@ -8,6 +8,7 @@ import { buildCity } from './city.js';
 import { buildDesertLife, LANES } from './desertlife.js';
 import { buildCanyon, ARCH, DINER } from './canyon.js';
 import { createChopper } from './chopper.js';
+import { setSearchlight } from './searchlight.js';
 import { buildSnowLife, liftClear, lodgeClear } from './snowlife.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
@@ -604,6 +605,11 @@ export function createWorld(renderer, opt = {}) {
     const stripes = new THREE.Mesh(new THREE.RingGeometry(1.2, 3.3, 48, 1, 0, Math.PI * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x34363d, metalness: 0.6, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     stripes.position.y = PIT_TOP + 0.002; turntable.add(stripes);
   }
+  // the showroom light after dark: a warm pool on the turntable, and the searchlight shader aimed at the car from above
+  const showPool = new THREE.Mesh(new THREE.CircleGeometry(4.8, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: TX.soft(), color: 0xfff3e3, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  showPool.position.y = PIT_TOP + 0.012; showPool.renderOrder = 2; showPool.visible = false; pit.add(showPool);
+  const SHOW_FROM = new THREE.Vector3(PIT.x + 4.4, PIT_TOP + 9.5, PIT.z + 5.6), SHOW_AT = new THREE.Vector3(PIT.x, PIT_TOP + 0.7, PIT.z);
+  let showK = 0;
 
   // ---------- the ramp (rebuilt whenever the ramp is upgraded) ----------
   const mats = {
@@ -779,6 +785,7 @@ export function createWorld(renderer, opt = {}) {
     update(dt, focus, cam, mode) {
       stands.update(dt);
       chopper.update(dt, focus, mode, W.arena, cam);
+      if ((mode === 'garage' || mode === 'boot') && showK > 0) setSearchlight(cam, SHOW_FROM, SHOW_AT, 3.9, 2.3 * showK, 0xfff0dc);
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
       if (city) city.update(dt);
@@ -813,6 +820,7 @@ export function createWorld(renderer, opt = {}) {
       if (life) life.setTime(T);
       if (dressing) dressing.setTime(T);
       chopper.setTime(T);
+      showK = T.lamps > 0.5 ? 1 : T.lamps > 0 ? 0.4 : 0; showPool.visible = showK > 0; showPool.material.opacity = 0.42 * showK;
       bakeEnv();
       W.time = TIME[name] ? name : 'day'; W.timeT = T;
       if (W.onTime) W.onTime(T);
