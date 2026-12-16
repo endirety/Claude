@@ -45,6 +45,16 @@ const H = {
   endRun: () => { if (state === 'run' && run && run.launched) run.forceEnd = true; },
   toggleSound: () => { S.muted = !S.muted; SND.setSound(!S.muted); writeSave(S); ui.render(S); },
   toggleMusic: () => { S.music = !S.music; SND.setMusic(S.music); writeSave(S); ui.render(S); },
+  async toggleTime() {
+    if (busy || state !== 'garage') return;
+    busy = true;
+    const order = ['day', 'dusk', 'night'];
+    S.time = order[(order.indexOf(S.time) + 1) % order.length]; writeSave(S);
+    SND.play.swoosh(); ui.render(S);
+    ui.fade(true); await sleep(230);
+    W.setTime(S.time);
+    ui.fade(false); busy = false;
+  },
   buyUp(id) {
     const u = UPS.find(x => x.id === id), l = S.up[id];
     if (l >= u.max) return;
@@ -547,6 +557,7 @@ async function start(hot) {
     addEventListener('resize', resize);
     W = createWorld(renderer, { mobile });
     W.buildTrack(S.up.ramp);
+    if (S.time !== 'day') W.setTime(S.time);
     ui.loading(0.8, 'Placing the crates…');
     await sleep(20);
     props = new Props(W.scene);
@@ -603,7 +614,7 @@ window.__rw = {
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
   get camera() { return camera; }, get fx() { return fx; }, get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id) { previewId = id; showGarageCar(id); },
-  cheer: k => W.stands.cheer(k),
+  cheer: k => W.stands.cheer(k), setTime: t => W.setTime(t),
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };
 

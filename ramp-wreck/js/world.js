@@ -104,12 +104,13 @@ function skyMaterial() {
       uTop: { value: new THREE.Color('#2a62c6') }, uMid: { value: new THREE.Color('#7fb2e8') },
       uHor: { value: new THREE.Color('#f3d8b6') }, uGnd: { value: new THREE.Color('#d6ad7e') },
       uSun: { value: SUN_DIR }, uSunCol: { value: new THREE.Color('#fff0d2') }, uTime: { value: 0 },
+      uStars: { value: 0 }, uHalo: { value: 1 }, uCloud: { value: new THREE.Color(0.97, 0.93, 0.9) },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uTop, uMid, uHor, uGnd, uSun, uSunCol; uniform float uTime; varying vec3 vDir;
+      uniform vec3 uTop, uMid, uHor, uGnd, uSun, uSunCol, uCloud; uniform float uTime, uStars, uHalo; varying vec3 vDir;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -121,10 +122,15 @@ function skyMaterial() {
         if (h > 0.0) {
           vec2 uv = d.xz / (h + 0.12) * 1.3 + vec2(uTime * 0.004, 0.0);
           float c = smoothstep(0.5, 0.8, fbm(uv)) * smoothstep(0.0, 0.2, h);
-          vec3 cc = mix(vec3(0.97, 0.93, 0.9), vec3(1.3, 1.15, 1.0), pow(s, 5.0));
+          vec3 cc = mix(uCloud, uSunCol * 1.25, pow(s, 5.0));
+          if (uStars > 0.0) { // stars, twinkling, fading out near the horizon and behind clouds
+            vec3 sd = d * 360.0, cell = floor(sd);
+            float r = hash(cell.xy + cell.z * 17.13);
+            if (r > 0.9955) { vec3 f = fract(sd) - 0.5; col += vec3(smoothstep(0.34, 0.0, length(f)) * (0.55 + 0.45 * sin(uTime * 2.6 + r * 700.0))) * uStars * smoothstep(0.03, 0.3, h) * (1.0 - c) * 2.2; }
+          }
           col = mix(col, cc, c * 0.85);
         }
-        col += uSunCol * (smoothstep(0.99955, 0.9998, s) * 14.0 + pow(s, 14.0) * 0.5 + pow(s, 3.0) * 0.12);
+        col += uSunCol * (smoothstep(0.99955, 0.9998, s) * 14.0 + (pow(s, 14.0) * 0.5 + pow(s, 3.0) * 0.12) * uHalo);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -156,6 +162,17 @@ function labelQuad(b, cx, cy, cz, hw, hh, i, flat) {
   b.i.push(TL, BL, BR, TL, BR, TR);
 }
 
+// times of day: sky, sun (or moon), fill light, fog, reflections, exposure, and how bright the floodlights burn
+export const TIMES = ['day', 'dusk', 'night'];
+const TIME = {
+  day: { sun: [0.45, 0.58, -0.68], sunCol: '#fff0da', sunI: 2.9, top: '#2a62c6', mid: '#7fb2e8', hor: '#f3d8b6', gnd: '#d6ad7e', disk: '#fff0d2', halo: 1, cloud: [0.97, 0.93, 0.9], stars: 0,
+    hemiSky: '#d2e3ff', hemiGnd: '#c99a66', hemiI: 0.95, fog: '#efd6b4', fogNear: 320, fogFar: 2600, env: 0.6, exp: 1.0, lamps: 0, boards: 0 },
+  dusk: { sun: [0.5, 0.15, 0.85], sunCol: '#ffbb82', sunI: 3.3, top: '#27357f', mid: '#d9787a', hor: '#ffbf7a', gnd: '#c98a5e', disk: '#ffd49a', halo: 1.3, cloud: [0.95, 0.46, 0.36], stars: 0,
+    hemiSky: '#f4b8a0', hemiGnd: '#6a4432', hemiI: 0.55, fog: '#e39d78', fogNear: 420, fogFar: 3300, env: 0.5, exp: 0.98, lamps: 0.45, boards: 0.25 },
+  night: { sun: [0.5, 0.62, -0.6], sunCol: '#c3d2ff', sunI: 1.7, top: '#02060f', mid: '#08152f', hor: '#1f2f5a', gnd: '#0d111c', disk: '#e4ecff', halo: 0.3, cloud: [0.02, 0.026, 0.05], stars: 1,
+    hemiSky: '#5068a8', hemiGnd: '#2a2420', hemiI: 0.62, fog: '#0b1426', fogNear: 170, fogFar: 1800, env: 0.32, exp: 1.2, lamps: 1, boards: 0.9 },
+};
+
 export function createWorld(renderer, opt = {}) {
   const mobile = !!opt.mobile;
   const scene = new THREE.Scene();
@@ -166,10 +183,13 @@ export function createWorld(renderer, opt = {}) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), skyMat);
   sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), skyMat));
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(envScene, 0.01, 0.1, 200).texture;
+  let envRT = null;
+  const bakeEnv = () => {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const old = envRT; envRT = pmrem.fromScene(envScene, 0.01, 0.1, 200);
+    scene.environment = envRT.texture; pmrem.dispose(); if (old) old.dispose();
+  };
   scene.environmentIntensity = 0.6;
-  pmrem.dispose();
   scene.fog = new THREE.Fog(new THREE.Color('#efd6b4'), 320, 2600);
 
   // light
@@ -435,6 +455,27 @@ export function createWorld(renderer, opt = {}) {
     return P;
   }
 
+  // ---------- floodlight towers along the strip: plain by day, blazing at night ----------
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xd8d8d0, emissive: 0xfff2cc, emissiveIntensity: 0, roughness: 0.4 });
+  const haloMat = new THREE.SpriteMaterial({ map: TX.soft(), color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: true });
+  {
+    const steel = [], lamps = [], Hh = 17;
+    const spots = [[-20.5, 4], [-20.5, 112], [-20.5, 262], [-20.5, 420], [-20.5, 620], [20.5, 30], [20.5, 150], [20.5, 300], [20.5, 480], [20.5, 700]];
+    for (const [x, z] of spots) {
+      const f = x < 0 ? 1 : -1; // faces the strip
+      steel.push(tint(new THREE.CylinderGeometry(0.16, 0.26, Hh, 8).translate(x, Hh / 2, z), 0x5b5f68));
+      steel.push(tint(new THREE.BoxGeometry(0.6, 0.14, 3.4).translate(x, Hh - 0.2, z), 0x4a4e57));
+      steel.push(tint(new THREE.BoxGeometry(0.34, 1.55, 3.1).translate(x + f * 0.05, Hh + 0.75, z), 0x2f3239));
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+        lamps.push(new THREE.CircleGeometry(0.27, 14).rotateY(f * Math.PI / 2).translate(x + f * 0.23, Hh + 0.38 + r * 0.74, z + (c - 1.5) * 0.74));
+      }
+      const halo = new THREE.Sprite(haloMat); halo.position.set(x + f * 0.8, Hh + 0.75, z); halo.scale.set(6.5, 6.5, 1); scene.add(halo);
+    }
+    const st = new THREE.Mesh(merge(steel), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.5 }));
+    st.castShadow = true; scene.add(st);
+    scene.add(new THREE.Mesh(merge(lamps), lampMat));
+  }
+
   // ---------- physics: ground and ramp colliders for a fresh Rapier world ----------
   function addStatic(rw, R) {
     const body = rw.createRigidBody(R.RigidBodyDesc.fixed());
@@ -459,6 +500,25 @@ export function createWorld(renderer, opt = {}) {
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);
       sun.target.position.copy(focus); sun.target.updateMatrixWorld();
     },
+    time: null,
+    setTime(name) {
+      const T = TIME[name] || TIME.day;
+      SUN_DIR.set(T.sun[0], T.sun[1], T.sun[2]).normalize();
+      sun.color.set(T.sunCol); sun.intensity = T.sunI;
+      const u = skyMat.uniforms;
+      u.uTop.value.set(T.top); u.uMid.value.set(T.mid); u.uHor.value.set(T.hor); u.uGnd.value.set(T.gnd);
+      u.uSunCol.value.set(T.disk); u.uHalo.value = T.halo; u.uCloud.value.setRGB(T.cloud[0], T.cloud[1], T.cloud[2]); u.uStars.value = T.stars;
+      hemi.color.set(T.hemiSky); hemi.groundColor.set(T.hemiGnd); hemi.intensity = T.hemiI;
+      scene.fog.color.set(T.fog); scene.fog.near = T.fogNear; scene.fog.far = T.fogFar;
+      scene.environmentIntensity = T.env;
+      renderer.toneMappingExposure = T.exp;
+      lampMat.emissiveIntensity = T.lamps * 7; lampMat.color.set(T.lamps > 0.5 ? 0xfffbe8 : 0xd8d8d0);
+      haloMat.opacity = T.lamps * 0.42;
+      stands.setBoards(T.boards);
+      bakeEnv();
+      W.time = TIME[name] ? name : 'day';
+    },
   };
+  W.setTime('day');
   return W;
 }

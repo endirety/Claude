@@ -122,7 +122,9 @@ export function createStands(scene) {
 
   const solidMesh = new THREE.Mesh(merge(solid), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   solidMesh.castShadow = true; solidMesh.receiveShadow = true; scene.add(solidMesh);
-  const boardMesh = new THREE.Mesh(merge(boards), new THREE.MeshStandardMaterial({ map: adBoards(), roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const adTex = adBoards();
+  const boardMat = new THREE.MeshStandardMaterial({ map: adTex, emissive: 0xffffff, emissiveMap: adTex, emissiveIntensity: 0, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const boardMesh = new THREE.Mesh(merge(boards), boardMat);
   boardMesh.receiveShadow = true; scene.add(boardMesh);
 
   // flags ripple in the wind
@@ -158,6 +160,8 @@ export function createStands(scene) {
   let excite = 0;
   return {
     count: n,
+    // the ad boards light up after dark
+    setBoards(k) { boardMat.emissiveIntensity = k * 1.1; },
     // something big happened: k = 0..1
     cheer(k) { excite = Math.max(excite, Math.min(1, k)); },
     update(dt) {

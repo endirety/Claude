@@ -14,6 +14,9 @@ export const ICON = {
   soundOff: svg('<path d="M3.5 9h4l5-4.2v14.4l-5-4.2h-4z"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
   music: svg('<path d="M9 17.5V5.2l11-2.2v12.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="6.2" cy="17.6" r="3"/><circle cx="17.2" cy="15.6" r="3"/>'),
   musicOff: svg('<path d="M9 17.5V5.2l11-2.2v12.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="6.2" cy="17.6" r="3"/><circle cx="17.2" cy="15.6" r="3"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
+  day: svg('<circle cx="12" cy="12" r="4.6"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M4.8 19.2l2.1-2.1M17.1 6.9l2.1-2.1" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>'),
+  dusk: svg('<path d="M5.5 16.5a6.5 6.5 0 0 1 13 0z"/><path d="M2 19.6h20M12 4.2v3M4.6 8.6l2 1.8M19.4 8.6l-2 1.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>'),
+  night: svg('<path d="M15.6 2.6A9.6 9.6 0 1 0 21.4 15 7.6 7.6 0 0 1 15.6 2.6z"/><circle cx="18.6" cy="5.4" r="1.1"/><circle cx="21" cy="9.6" r=".8"/>'),
   back: svg('<path d="M12.5 4.5a7.5 7.5 0 1 1-7 4.8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M2.2 4.2l2 6.6 6.2-3z"/>'),
   fwd: svg('<path d="M11.5 4.5a7.5 7.5 0 1 0 7 4.8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M21.8 4.2l-2 6.6-6.2-3z"/>'),
   goal_jump: svg('<path d="M2 20.5h20V7.5L2 20.5z"/>'),
@@ -69,7 +72,7 @@ export function createUI(h) {
     load: $('load'), loadBar: $('loadBar'), loadTxt: $('loadTxt'),
     garage: $('garage'), hud: $('hud'), results: $('results'), count: $('count'),
     gCash: $('gCash'), gBest: $('gBest'), upList: $('upList'), carView: $('carView'), carCard: $('carCard'),
-    bDrive: $('bDrive'), bSound: $('bSound'), bMusic: $('bMusic'), panel: $('gPanel'),
+    bDrive: $('bDrive'), bSound: $('bSound'), bMusic: $('bMusic'), bTime: $('bTime'), panel: $('gPanel'),
     hDist: $('hDist'), hDistLab: $('hDistLab'), hSpd: $('hSpd'), hDmg: $('hDmg'), hDmgBar: $('hDmgBar'), hCash: $('hCash'),
     bEnd: $('bEnd'), bNitro: $('bNitro'), bBack: $('bBack'), bFwd: $('bFwd'), trick: $('trick'), hint: $('hint'),
     rTitle: $('rTitle'), rSub: $('rSub'), rDist: $('rDist'), rRows: $('rRows'), rMul: $('rMul'), rTotal: $('rTotal'),
@@ -97,6 +100,7 @@ export function createUI(h) {
   tap(el.bDrive, () => h.drive());
   tap(el.bSound, () => h.toggleSound());
   tap(el.bMusic, () => h.toggleMusic());
+  tap(el.bTime, () => h.toggleTime());
   tap($('cPrev'), () => { carIdx = (carIdx + CARS.length - 1) % CARS.length; h.swoosh(); render(); });
   tap($('cNext'), () => { carIdx = (carIdx + 1) % CARS.length; h.swoosh(); render(); });
   tap(el.bEnd, () => h.endRun());
@@ -156,6 +160,7 @@ export function createUI(h) {
     el.bSound.innerHTML = save.muted ? ICON.soundOff : ICON.sound;
     el.bMusic.innerHTML = save.music ? ICON.music : ICON.musicOff;
     el.bSound.classList.toggle('off', save.muted); el.bMusic.classList.toggle('off', !save.music);
+    el.bTime.innerHTML = ICON[save.time] || ICON.day;
   }
 
   let trickT = null, countT = null, goalT = null;
