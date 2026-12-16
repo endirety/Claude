@@ -56,10 +56,35 @@ export const PROPS = {
 };
 
 // Cash for each part of a run, before multipliers.
-export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75 };
+export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60 };
+
+// Goals: three are active at once; each kind gets harder every time one is done.
+// stat names the number from a run that is compared with the step.
+export const MISSIONS = {
+  jump: { steps: [35, 55, 80, 120, 170, 240, 330, 450, 600, 800], stat: 'dist', text: v => `Jump ${v} m` },
+  flips: { steps: [1, 2, 3, 4, 5, 7, 9, 12], stat: 'flips', text: v => (v === 1 ? 'Do a flip' : `Do ${v} flips in one run`) },
+  smash: { steps: [2, 4, 6, 9, 12, 16, 20], stat: 'smashed', text: v => `Smash ${v} things in one run` },
+  air: { steps: [2, 3, 4, 5, 6.5, 8, 10, 12], stat: 'air', text: v => `Stay in the air for ${v} s` },
+  speed: { steps: [90, 120, 150, 190, 230, 280, 330], stat: 'kmh', text: v => `Hit ${v} km/h` },
+  wreck: { steps: [30, 50, 70, 90, 100], stat: 'dmg', text: v => (v >= 100 ? 'Total your car: 100% damage' : `Wreck your car to ${v}% damage`) },
+  boom: { steps: [1, 2, 3, 4], stat: 'booms', text: v => (v === 1 ? 'Blow up an explosive barrel' : `Blow up ${v} explosive barrels in one run`) },
+  eject: { steps: [1], stat: 'eject', text: () => 'Throw the dummy out of the car' },
+  land: { steps: [1, 1, 1], stat: 'clean', text: () => 'Land a jump on all four wheels' },
+};
+export const missionReward = tier => Math.round((60 + 40 * tier) * 1.42 ** tier / 10) * 10;
+const FIRST_GOALS = ['jump', 'flips', 'smash'];
+// next goal: a kind that isn't active yet and still has steps left
+export function nextMission(ms) {
+  const open = Object.keys(MISSIONS).filter(k => !ms.active.includes(k) && (ms.tier[k] || 0) < MISSIONS[k].steps.length);
+  if (!open.length) return null;
+  open.sort((a, b) => (ms.tier[a] || 0) - (ms.tier[b] || 0));
+  const few = open.slice(0, 3);
+  return few[Math.floor(Math.random() * few.length)];
+}
+export const missionInfo = (ms, k) => { const t = ms.tier[k] || 0, m = MISSIONS[k]; return { kind: k, tier: t, target: m.steps[t], text: m.text(m.steps[t]), reward: missionReward(t), stat: m.stat }; };
 
 const KEY = 'ramp-wreck-save-v1';
-export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2 });
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, ms: { tier: {}, active: [...FIRST_GOALS] } });
 
 export function loadSave(data) {
   let d = data && data.up ? data : null;
@@ -71,6 +96,12 @@ export function loadSave(data) {
     if (Array.isArray(d.owned)) f.owned = [...new Set(['hatch', ...d.owned.filter(id => CARS.some(c => c.id === id))])];
     if (f.owned.includes(d.car)) f.car = d.car;
     for (const u of UPS) f.up[u.id] = Math.min(u.max, Math.max(0, Math.floor(+(d.up && d.up[u.id]) || 0)));
+    if (d.ms && typeof d.ms === 'object') {
+      for (const k in MISSIONS) { const t = Math.floor(+(d.ms.tier && d.ms.tier[k]) || 0); if (t > 0) f.ms.tier[k] = Math.min(MISSIONS[k].steps.length, t); }
+      const act = Array.isArray(d.ms.active) ? d.ms.active.filter(k => MISSIONS[k] && (f.ms.tier[k] || 0) < MISSIONS[k].steps.length) : [];
+      f.ms.active = [...new Set(act)].slice(0, 3);
+    }
+    while (f.ms.active.length < 3) { const k = nextMission(f.ms); if (!k) break; f.ms.active.push(k); }
   }
   return f;
 }

@@ -68,7 +68,7 @@ export function propAssets() {
 }
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _z = new THREE.Vector3(0, 0, 0), _y = new THREE.Vector3(0, 1, 0);
-const RUST = ['#5b7a8c', '#8c7b5a', '#5f7d5a', '#9c4a3a', '#7a746a', '#a89a7a', '#4f5f80'];
+const RUST = ['#46657a', '#6e5f42', '#4b6847', '#8a3a2c', '#5f5a52', '#7d6f52', '#3d4b6b'];
 
 export class Props {
   constructor(scene) {

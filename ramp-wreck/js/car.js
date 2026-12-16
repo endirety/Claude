@@ -292,7 +292,7 @@ export class Car {
     this.s = 0; this.v = 0; this.fuel = 0; this.touched = false; this.launched = false; this.air = false; this.airTime = 0; this.lastHit = 9;
     this.pitchAcc = 0; this.rollAcc = 0; this.flipsThisAir = 0; this.rollsThisAir = 0; this.sinceLaunch = 0; this.flipCount = { back: 0, front: 0, roll: 0 };
     this.speed = 0; this.maxZ = 0; this.landZ = null; this.pv = { x: 0, y: 0, z: 0 }; this.grounded = 0; this.scrape = 0;
-    this.ray = null;
+    this.ray = null; this.cleanT = -1;
   }
 
   mat(m) { this.mats.push(m); return m; }
@@ -656,6 +656,14 @@ export class Car {
     // the rear wheels still roll over the lip for a moment after launch: that is not a landing
     if (!this.touched && (dv > 2.2 || this.grounded > 0) && this.sinceLaunch > 0.3 && t.z > 2) {
       this.touched = true; this.landZ = t.z; this.events.push({ type: 'land', z: t.z });
+      const r = rb.rotation(); this.cleanT = 1 - 2 * (r.x * r.x + r.z * r.z) > 0.8 ? 0 : -1;
+    }
+    // a clean landing: still upright on (at least) three wheels a moment after touching down
+    if (this.cleanT >= 0) {
+      const r = rb.rotation(), upY = 1 - 2 * (r.x * r.x + r.z * r.z);
+      this.cleanT += dt;
+      if (upY < 0.6) this.cleanT = -1;
+      else if (this.cleanT > 0.9) { this.cleanT = -1; if (this.grounded >= 3) this.events.push({ type: 'clean', pos: new THREE.Vector3(t.x, t.y + 1.5, t.z) }); }
     }
     if (dv > 3.2) this.impact(dv, _a.set(dx / dv, dy / dv, dz / dv));
   }

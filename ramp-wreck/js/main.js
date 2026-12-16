@@ -1,7 +1,7 @@
 // Ramp Wreck: start-up, game states, camera, physics stepping, scoring and saving.
 import * as THREE from '../vendor/three.min.js';
 import RAPIER from '../vendor/rapier.mjs';
-import { GRAVITY, UPS, CARS, upCost, carById, PAY, loadSave, writeSave } from './data.js';
+import { GRAVITY, UPS, CARS, upCost, carById, PAY, loadSave, writeSave, missionInfo, nextMission } from './data.js';
 import { setAniso } from './textures.js';
 import * as SND from './audio.js';
 import { createWorld, PIT, PIT_TOP } from './world.js';
@@ -93,7 +93,7 @@ async function startRun() {
   car = new Car(carById(S.car), W.scene);
   W.scene.add(car.group);
   car.startRails(W.track, S.up);
-  run = { t: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2 };
+  run = { t: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [] };
   slowT = 0; timeScale = 1; popQ.length = 0;
   state = 'countdown'; ui.show('countdown');
   cam.snap = true; camera.clearViewOffset();
@@ -134,7 +134,7 @@ function runCash() {
   const dist = run.landed ? run.landZ : Math.max(0, car.group.position.z);
   const tumble = run.landed ? Math.max(0, car.maxZ - run.landZ) * 0.5 : 0;
   const c = car.flipCount;
-  const base = dist * PAY.perMeter + tumble + car.airTime * PAY.perAirSecond + (c.back + c.front) * PAY.perFlip + c.roll * PAY.perRoll + car.damage * PAY.perDamage + run.smashCash + (car.ejected ? PAY.eject : 0);
+  const base = dist * PAY.perMeter + tumble + car.airTime * PAY.perAirSecond + (c.back + c.front) * PAY.perFlip + c.roll * PAY.perRoll + car.damage * PAY.perDamage + run.smashCash + (car.ejected ? PAY.eject : 0) + (run.clean ? PAY.clean : 0);
   return base * carById(S.car).mult * (1 + S.up.sponsor * 0.15);
 }
 
@@ -152,10 +152,20 @@ function finishRun() {
     ['Damage', `${dmg}%`, Math.round(dmg * PAY.perDamage)],
     run.smashed ? ['Smashed', `×${run.smashed}`, run.smashCash] : null,
     car.ejected ? ['Dummy ejected', '', PAY.eject] : null,
+    run.clean ? ['Perfect landing', '', PAY.clean] : null,
   ].filter(Boolean);
   const sub = rows.reduce((a, r) => a + r[2], 0);
   const carMult = carById(S.car).mult, spon = 1 + S.up.sponsor * 0.15;
-  const total = Math.round(sub * carMult * spon);
+  checkGoals();
+  let goalCash = 0;
+  for (const k of run.goalsDone) {
+    const m = missionInfo(S.ms, k);
+    rows.push([m.text, 'GOAL', m.reward, 'goal']); goalCash += m.reward;
+    S.ms.tier[k] = m.tier + 1;
+    S.ms.active = S.ms.active.filter(x => x !== k);
+  }
+  while (S.ms.active.length < 3) { const k = nextMission(S.ms); if (!k) break; S.ms.active.push(k); }
+  const total = Math.round(sub * carMult * spon) + goalCash;
   const record = dist > S.best;
   const title = dmg >= 90 ? 'TOTALED!' : dmg >= 55 ? 'WRECKED!' : dmg >= 20 ? 'SMASHED!' : 'NICE JUMP!';
   S.cash += total; S.runs++; if (record) S.best = dist; if (S.hint > 0) S.hint--;
@@ -167,7 +177,7 @@ function finishRun() {
   ui.show('results'); ui.hint('');
   if (record) SND.play.record();
   SND.setDuck(1);
-  window.__lastRun = { dist, total, rows, dmg, flips, rolls: c.roll, smashed: run.smashed, ejected: car.ejected };
+  window.__lastRun = { dist, total, rows, dmg, flips, rolls: c.roll, smashed: run.smashed, ejected: car.ejected, clean: run.clean, goals: run.goalsDone.slice(), active: S.ms.active.slice() };
 }
 
 // ---------- physics ----------
@@ -262,6 +272,8 @@ function handleEvents() {
     } else if (e.type === 'trick') {
       SND.play.flip(); ui.trick(e.name + '!');
       pop(`+$${e.kind === 'roll' ? PAY.perRoll : PAY.perFlip}`, car.group.position, '', 4);
+    } else if (e.type === 'clean') {
+      run.clean = true; SND.play.record(); ui.trick('PERFECT LANDING!', 'gold'); pop(`+$${PAY.clean}`, e.pos, '', 4);
     } else if (e.type === 'land') {
       run.landed = true; run.landZ = Math.max(0, e.z);
       pop(`${Math.round(run.landZ)} m`, _v.copy(car.group.position).setY(car.group.position.y + 2), 'big', 5);
@@ -270,6 +282,20 @@ function handleEvents() {
     }
   }
   car.events.length = 0;
+}
+
+// ---------- goals ----------
+function runStats() {
+  const c = car.flipCount;
+  return { dist: run.landed ? run.landZ : 0, flips: c.back + c.front, smashed: run.smashed, air: car.airTime, kmh: run.maxSpeed * 3.6, dmg: car.damage, booms: run.booms, eject: car.ejected ? 1 : 0, clean: run.clean ? 1 : 0 };
+}
+function checkGoals() {
+  const st = runStats();
+  for (const k of S.ms.active) {
+    if (run.goalsDone.includes(k)) continue;
+    const m = missionInfo(S.ms, k);
+    if (st[m.stat] >= m.target - 1e-6) { run.goalsDone.push(k); ui.goal(m.text, m.reward); SND.play.coin(); }
+  }
 }
 
 function updateRun(dt) {
@@ -293,6 +319,7 @@ function updateRun(dt) {
     run.smokeT -= fdt;
     if (run.smokeT <= 0) { run.smokeT = car.damage > 80 ? 0.05 : 0.11; car.hoodWorld(_v); fx.smoke(_v, 1, 0.6, car.damage > 75); if (car.damage > 88 && Math.random() < 0.35) fx.fire(_v, 1, 0.5); }
   }
+  if (state === 'run') { run.maxSpeed = Math.max(run.maxSpeed, car.speed); checkGoals(); }
   if (run.launched) {
     run.sinceLaunch += dt;
     if (car.touched) run.sinceLand += dt;

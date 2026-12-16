@@ -1,5 +1,5 @@
 // Screens: loading, garage (upgrades and cars), HUD with touch controls, countdown and results.
-import { UPS, CARS, upCost } from './data.js';
+import { UPS, CARS, upCost, missionInfo } from './data.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -16,6 +16,15 @@ export const ICON = {
   musicOff: svg('<path d="M9 17.5V5.2l11-2.2v12.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="6.2" cy="17.6" r="3"/><circle cx="17.2" cy="15.6" r="3"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
   back: svg('<path d="M12.5 4.5a7.5 7.5 0 1 1-7 4.8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M2.2 4.2l2 6.6 6.2-3z"/>'),
   fwd: svg('<path d="M11.5 4.5a7.5 7.5 0 1 0 7 4.8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M21.8 4.2l-2 6.6-6.2-3z"/>'),
+  goal_jump: svg('<path d="M2 20.5h20V7.5L2 20.5z"/>'),
+  goal_flips: svg('<path d="M12.5 4.5a7.5 7.5 0 1 1-7 4.8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><path d="M2.2 4.2l2 6.6 6.2-3z"/>'),
+  goal_smash: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4.5 4.5l15 15M19.5 4.5l-15 15" stroke="#0004" stroke-width="2"/>'),
+  goal_air: svg('<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2.5" stroke="#0006" stroke-width="2.2" fill="none" stroke-linecap="round"/>'),
+  goal_speed: svg('<path d="M2.5 17a9.5 9.5 0 1 1 19 0z"/><path d="M12 17l4.5-6" stroke="#0006" stroke-width="2.4" stroke-linecap="round"/>'),
+  goal_wreck: svg('<path d="M6 2.5h12l-4.5 6.5 4.5 4-7.5 8.5 1.5-7-4-3z"/>'),
+  goal_boom: svg('<path d="M12 1.5l2.3 5.6 5.9-1.8-2.9 5.4 5.2 3.3-6 .9.4 6.1-4.9-3.6-4.9 3.6.4-6.1-6-.9 5.2-3.3-2.9-5.4 5.9 1.8z"/>'),
+  goal_eject: svg('<circle cx="12" cy="4.8" r="3"/><path d="M7 22l2-9-3-2 2-3h8l2 3-3 2 2 9h-3l-1.5-6h-1L10 22z"/>'),
+  goal_land: svg('<path d="M3 14l2.2-5h13.6L21 14v4H3z"/><circle cx="7.5" cy="18" r="2.6" fill="#0007"/><circle cx="16.5" cy="18" r="2.6" fill="#0007"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
 
@@ -29,6 +38,7 @@ export function createUI(h) {
     bEnd: $('bEnd'), bNitro: $('bNitro'), bBack: $('bBack'), bFwd: $('bFwd'), trick: $('trick'), hint: $('hint'),
     rTitle: $('rTitle'), rSub: $('rSub'), rDist: $('rDist'), rRows: $('rRows'), rMul: $('rMul'), rTotal: $('rTotal'),
     bGarage: $('bGarage'), bAgain: $('bAgain'), flash: $('flash'), fade: $('fade'),
+    goalList: $('goalList'), goal: $('goal'), goalTxt: $('goalTxt'), goalCash: $('goalCash'),
   };
   let tab = 'up', carIdx = 0, save = null;
 
@@ -74,6 +84,13 @@ export function createUI(h) {
     }).join('');
     el.upList.querySelectorAll('.buy').forEach(b => tap(b, () => h.buyUp(b.dataset.up)));
   }
+  const GOAL_COL = { jump: 'goal', flips: 'goal2', smash: 'goal', air: 'goal3', speed: 'goal2', wreck: 'goal2', boom: 'goal', eject: 'goal3', land: 'goal3' };
+  function renderGoals() {
+    const list = save.ms.active.map(k => missionInfo(save.ms, k));
+    el.goalList.innerHTML = list.map(m => `<div class="gl"><div class="uic ic-${GOAL_COL[m.kind] || 'goal'}">${ICON['goal_' + m.kind] || ''}</div>
+      <div class="gt">${m.text}<small>GOAL ${m.tier + 1}</small></div><div class="gr">+${fmt(m.reward)}</div></div>`).join('')
+      + `<div class="gnote">${list.length ? 'Finish goals during a run to earn the cash.' : 'Every goal done. Legend!'}</div>`;
+  }
   function stat(name, v) { return `<div class="st"><span>${name}</span><div class="sb"><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i></div></div>`; }
   function renderCar() {
     const c = CARS[carIdx], own = save.owned.includes(c.id), sel = save.car === c.id, can = save.cash >= c.price;
@@ -89,14 +106,14 @@ export function createUI(h) {
     el.gCash.textContent = fmt(save.cash);
     el.gBest.textContent = `${Math.round(save.best)} m`;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    el.upList.classList.toggle('hidden', tab !== 'up'); el.carView.classList.toggle('hidden', tab !== 'car');
-    if (tab === 'up') { renderUps(); h.previewCar(null); } else renderCar();
+    el.upList.classList.toggle('hidden', tab !== 'up'); el.carView.classList.toggle('hidden', tab !== 'car'); el.goalList.classList.toggle('hidden', tab !== 'goal');
+    if (tab === 'up') { renderUps(); h.previewCar(null); } else if (tab === 'goal') { renderGoals(); h.previewCar(null); } else renderCar();
     el.bSound.innerHTML = save.muted ? ICON.soundOff : ICON.sound;
     el.bMusic.innerHTML = save.music ? ICON.music : ICON.musicOff;
     el.bSound.classList.toggle('off', save.muted); el.bMusic.classList.toggle('off', !save.music);
   }
 
-  let trickT = null, countT = null;
+  let trickT = null, countT = null, goalT = null;
   return {
     el,
     loading(f, txt) { el.loadBar.style.width = `${Math.round(f * 100)}%`; if (txt) el.loadTxt.textContent = txt; },
@@ -108,7 +125,7 @@ export function createUI(h) {
       el.results.classList.toggle('hidden', state !== 'results');
       if (state !== 'countdown') el.count.classList.add('hidden');
       if (state === 'garage') { tab = tab || 'up'; render(); }
-      if (state === 'countdown') { el.bEnd.classList.add('hidden'); el.trick.className = 'trick'; }
+      if (state === 'countdown') { el.bEnd.classList.add('hidden'); el.trick.className = 'trick'; el.goal.classList.remove('show'); }
     },
     render(s) { save = s; render(); },
     flashCash() { el.gCash.parentElement.classList.remove('bump'); void el.gCash.offsetWidth; el.gCash.parentElement.classList.add('bump'); },
@@ -139,6 +156,11 @@ export function createUI(h) {
       void el.trick.offsetWidth; el.trick.classList.add('show');
       clearTimeout(trickT); trickT = setTimeout(() => el.trick.classList.remove('show'), 1300);
     },
+    goal(text, reward) {
+      el.goalTxt.textContent = text; el.goalCash.textContent = `+${fmt(reward)}`;
+      el.goal.classList.remove('show'); void el.goal.offsetWidth; el.goal.classList.add('show');
+      clearTimeout(goalT); goalT = setTimeout(() => el.goal.classList.remove('show'), 2600);
+    },
     hint(txt) { el.hint.textContent = txt || ''; el.hint.classList.toggle('hidden', !txt); },
     flash(a = 0.6) { el.flash.style.transition = 'none'; el.flash.style.opacity = a; void el.flash.offsetWidth; el.flash.style.transition = 'opacity .5s'; el.flash.style.opacity = 0; },
     fade(on) { el.fade.classList.toggle('on', on); },
@@ -146,7 +168,7 @@ export function createUI(h) {
       el.rTitle.textContent = r.title; el.rSub.textContent = r.sub || '';
       el.results.classList.toggle('record', !!r.record);
       el.rDist.textContent = '0';
-      el.rRows.innerHTML = r.rows.map((x, i) => `<div class="row" style="animation-delay:${0.15 + i * 0.09}s"><span>${x[0]}</span><em>${x[1]}</em><b>${fmt(x[2])}</b></div>`).join('');
+      el.rRows.innerHTML = r.rows.map((x, i) => `<div class="row ${x[3] === 'goal' ? 'goalrow' : ''}" style="animation-delay:${0.15 + i * 0.09}s"><span>${x[0]}</span><em>${x[1]}</em><b>${fmt(x[2])}</b></div>`).join('');
       el.rMul.innerHTML = r.mults.map(m => `<span>${m}</span>`).join('');
       el.rTotal.textContent = '$0';
       const t0 = performance.now(), dur = 1300 + Math.min(900, r.total * 2);
