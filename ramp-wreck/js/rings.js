@@ -2,7 +2,7 @@
 // you on to the next. They sit on the path of a run with the nitro held down; the gold ring hangs
 // higher, so it takes nitro saved for the air (nose up) to reach it.
 import * as THREE from '../vendor/three.min.js';
-import { GRAVITY } from './data.js';
+import { GRAVITY, ROCKET } from './data.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const RING_R = 3.3;                 // catch radius
@@ -12,9 +12,9 @@ const BULBS = 18, MAX = 7, WHITE = new THREE.Color(1, 1, 1);
 // Simulate the ideal run: the ramp with nitro held (same maths as Car.railsStep), then the flight
 // with gravity, wing lift, drag and any nitro left (along the velocity). Normal rings kick the car
 // as it passes them, so later rings follow the kicked path. landZ: where that perfect run comes down;
-// minZ: where a run without any nitro does.
-export const planRings = (P, car, ups) => planRun(P, car, ups).rings;
-export function planRun(P, car, ups) {
+// minZ: where a run without any nitro does. rocket: a roof rocket fires at the lip (also along the velocity).
+export const planRings = (P, car, ups, rocket) => planRun(P, car, ups, rocket).rings;
+export function planRun(P, car, ups, rocket = false) {
   const S = car.S, dt = 1 / 60;
   const vTop0 = S.speed * (1 + 0.12 * ups.engine), acc = S.acc * (1 + 0.04 * ups.engine), nb = 10 * (S.nb || 1);
   const ramp = fuel => { // down the ramp, nitro held while it lasts: the launch at the lip
@@ -32,12 +32,13 @@ export function planRun(P, car, ups) {
   };
   let start = ramp(0);
   const fly = (zs, onRing) => {
-    let { y, z, vy, vz, fuel: f } = start, k = 0;
+    let { y, z, vy, vz, fuel: f } = start, k = 0, rk = rocket ? ROCKET.time : 0;
     for (let i = 0; i < 6000; i++) {
       const sp = Math.hypot(vy, vz);
       vy -= GRAVITY * dt;
       if (ups.wings) vy += GRAVITY * 0.035 * ups.wings * clamp(Math.abs(vz) / 30, 0, 1) * dt;
       if (f > 0) { vy += nb * vy / sp * dt; vz += nb * vz / sp * dt; f -= dt; }
+      if (rk > 0) { vy += ROCKET.acc * vy / sp * dt; vz += ROCKET.acc * vz / sp * dt; rk -= dt; }
       const kd = 0.00035 * sp * dt; vy -= vy * kd; vz -= vz * kd;
       const pz = z, py = y; y += vy * dt; z += vz * dt;
       while (zs && k < zs.length && z >= zs[k]) { const t = (zs[k] - pz) / (z - pz || 1); const r = onRing(k, py + (y - py) * t); if (r) { vy += r.y; vz += r.z; } k++; }

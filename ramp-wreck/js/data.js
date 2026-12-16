@@ -15,6 +15,18 @@ export const UPS = [
 ];
 export const upCost = (u, l) => Math.round(u.base * u.k ** l / 5) * 5;
 
+// Boosts: bought in the garage for one run, used up when it starts. The price grows with the best jump.
+export const BOOSTS = [
+  { id: 'rocket', name: 'Roof Rocket', base: 140, info: 'Fires off the lip: a monster jump' },
+  { id: 'tnt', name: 'TNT', base: 110, info: 'Goes off on the first big hit. KABOOM!' },
+  { id: 'bouncy', name: 'Bouncy Tyres', base: 80, info: 'BOING! Bounce back up off the ground' },
+  { id: 'lucky', name: 'Lucky Horseshoe', base: 150, info: '×1.5 cash for one run' },
+];
+export const boostById = id => BOOSTS.find(b => b.id === id);
+export const boostCost = (b, best) => Math.round(b.base * (1 + best / 150) / 10) * 10;
+export const ROCKET = { acc: 10, time: 1.7 }; // thrust (m/s² along the car) and how long it burns
+export const LUCKY = 1.5;
+
 // Car shapes. Local frame: x right, y up, z forward, origin at the body centre.
 // cab: [rear z, front z, height, rear slant, front slant, inset]
 export const CARS = [
@@ -85,7 +97,7 @@ export const PROPS = {
 };
 
 // Cash for each part of a run, before multipliers.
-export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250, ring: 40, gold: 150, target: 100, bull: 300 };
+export const PAY = { perMeter: 1, perAirSecond: 10, perFlip: 50, perRoll: 40, perDamage: 1.5, eject: 75, clean: 60, strike: 250, ring: 40, gold: 150, target: 100, bull: 300, tnt: 200, boing: 30 };
 
 // Goals: three are active at once; each kind gets harder every time one is done.
 // stat names the number from a run that is compared with the step.
@@ -119,7 +131,7 @@ export function nextMission(ms, best = 0) {
 export const missionInfo = (ms, k) => { const t = ms.tier[k] || 0, m = MISSIONS[k]; return { kind: k, tier: t, target: m.steps[t], text: m.text(m.steps[t]), reward: missionReward(t), stat: m.stat }; };
 
 const KEY = 'ramp-wreck-save-v1';
-export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', paints: ['stock'], paint: {}, ms: { tier: {}, active: [...FIRST_GOALS] } });
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', paints: ['stock'], paint: {}, armed: [], ms: { tier: {}, active: [...FIRST_GOALS] } });
 
 export function loadSave(data) {
   let d = data && data.up ? data : null;
@@ -134,6 +146,7 @@ export function loadSave(data) {
     if (Array.isArray(d.paints)) f.paints = [...new Set(['stock', ...d.paints.filter(id => PAINTS.some(p => p.id === id))])];
     if (d.paint && typeof d.paint === 'object') for (const c of CARS) if (f.paints.includes(d.paint[c.id]) && d.paint[c.id] !== 'stock') f.paint[c.id] = d.paint[c.id];
     for (const u of UPS) f.up[u.id] = Math.min(u.max, Math.max(0, Math.floor(+(d.up && d.up[u.id]) || 0)));
+    if (Array.isArray(d.armed)) f.armed = BOOSTS.map(b => b.id).filter(id => d.armed.includes(id));
     if (d.ms && typeof d.ms === 'object') {
       for (const k in MISSIONS) { const t = Math.floor(+(d.ms.tier && d.ms.tier[k]) || 0); if (t > 0) f.ms.tier[k] = Math.min(MISSIONS[k].steps.length, t); }
       const act = Array.isArray(d.ms.active) ? d.ms.active.filter(k => MISSIONS[k] && (f.ms.tier[k] || 0) < MISSIONS[k].steps.length) : [];

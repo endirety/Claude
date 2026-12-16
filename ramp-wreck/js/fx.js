@@ -10,6 +10,7 @@ const VS = /* glsl */`
   void main() {
     vUv = uv; vCol = iCol;
     vec4 mvPosition = modelViewMatrix * vec4(iPos, 1.0);
+    vCol.a *= smoothstep(0.3, 0.9 + iSR.x * 0.45, -mvPosition.z); // fade out what the camera flies into
     float c = cos(iSR.y), s = sin(iSR.y);
     mvPosition.xy += mat2(c, s, -s, c) * position.xy * iSR.x;
     gl_Position = projectionMatrix * mvPosition;
@@ -66,8 +67,10 @@ const COL = {
   dust0: C('#d8b48a'), dust1: C('#e8d2b4'), fire0: C('#ffe08a'), fire1: C('#ff3d0f'),
   spark0: C('#fff6c8'), spark1: C('#ff8a1c'), nitro0: C('#d8ecff'), nitro1: C('#5a3cff'),
   haze0: C('#8fa4c4'), haze1: C('#c9cfd8'), skid: C('#2a211b'), white: C('#ffffff'),
+  rfire0: C('#ffcf6e'), rfire1: C('#ff3a00'), trail0: C('#f4eee4'), trail1: C('#8e877c'),
 };
 const CONF = ['#ff4a1c', '#ffd23f', '#3fd0ff', '#7cff5a', '#ff5fa2', '#a873ff', '#ffffff'].map(h => new THREE.Color(h));
+export const GOLD = ['#ffd23f', '#ffb514', '#fff0a6', '#e89a00'].map(h => new THREE.Color(h)); // coins for the lucky horseshoe
 const R = Math.random, rs = (a = 1) => (R() - 0.5) * 2 * a;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -129,6 +132,19 @@ export class FX {
     // a lingering heat haze of blue-grey puffs
     if (R() < 0.35) this.p(0, pos.x, pos.y, pos.z, vel.x * 0.85 + back.x * 3 + rs(0.5), vel.y * 0.85 + back.y * 3 + 0.6, vel.z * 0.85 + back.z * 3 + rs(0.5), 0.7 + R() * 0.5, 0.5, 1.8, COL.haze0, COL.haze1, 0.22, 1.2, -0.2);
   }
+  // the roof rocket's exhaust: fire spitting back out of the nozzle and a thick white smoke trail left hanging in the air
+  // prev: where the nozzle was last frame, so the smoke stays one unbroken trail however far the car moved
+  rocketTrail(pos, back, vel, prev) {
+    for (let i = 0; i < 5; i++) {
+      const sp = 6 + R() * 8;
+      this.p(1, pos.x + rs(0.06), pos.y + rs(0.06), pos.z + rs(0.06), vel.x + back.x * sp + rs(1.4), vel.y + back.y * sp + rs(1.4), vel.z + back.z * sp + rs(1.4), 0.18 + R() * 0.14, 0.95 + R() * 0.45, 0.2, COL.rfire0, COL.rfire1, 0.9, 3, 0, 0.45);
+    }
+    const d = prev ? Math.hypot(pos.x - prev.x, pos.y - prev.y, pos.z - prev.z) : 0, n = Math.min(10, Math.max(2, Math.ceil(d / 0.36)));
+    for (let i = 0; i < n; i++) {
+      const k = prev && d < 30 ? (i + R()) / n : R() * 0.4, x = prev && d < 30 ? prev.x + (pos.x - prev.x) * k : pos.x, y = prev && d < 30 ? prev.y + (pos.y - prev.y) * k : pos.y, z = prev && d < 30 ? prev.z + (pos.z - prev.z) * k : pos.z;
+      this.p(0, x + back.x * 0.5 + rs(0.12), y + back.y * 0.5 + rs(0.12), z + back.z * 0.5 + rs(0.12), vel.x * 0.1 + back.x * 1.5 + rs(0.7), vel.y * 0.1 + back.y * 1.5 + rs(0.7) + 0.35, vel.z * 0.1 + back.z * 1.5 + rs(0.7), 2.6 + R() * 1.8, 1 + R() * 0.5, 4.2 + R() * 2.2, COL.trail0, COL.trail1, 0.62, 0.9, -0.06);
+    }
+  }
   // a soft puff of dust kicked up by a sliding tyre
   trail(pos, vel, k = 1) {
     this.p(0, pos.x + rs(0.15), pos.y + 0.15, pos.z + rs(0.15), vel.x * 0.25 + rs(0.8), 0.5 + R() * 1.2 * k, vel.z * 0.25 + rs(0.8), 1.1 + R() * 1.1, 0.5 + 0.4 * k, (2 + R() * 1.6) * (0.6 + 0.4 * k), COL.dust0, COL.dust1, 0.42 * k, 1.6, 0.25);
@@ -164,12 +180,12 @@ export class FX {
     this.dust(pos, 12, 1.4 * scale);
   }
 
-  confetti(pos, n = 80, power = 1) {
+  confetti(pos, n = 80, power = 1, cols = CONF) {
     for (let i = 0; i < n; i++) {
       if (this.conf.length >= 420) this.conf.shift();
       const a = R() * 6.28, sp = (2 + R() * 7) * power;
       this.conf.push({ x: pos.x + rs(0.4), y: pos.y + rs(0.3), z: pos.z + rs(0.4), vx: Math.cos(a) * sp, vy: (5 + R() * 10) * power, vz: Math.sin(a) * sp,
-        rx: R() * 6, ry: R() * 6, rz: R() * 6, wx: rs(10), wy: rs(10), wz: rs(10), ph: R() * 6.28, life: 4.5 + R() * 2.5, col: CONF[(R() * CONF.length) | 0] });
+        rx: R() * 6, ry: R() * 6, rz: R() * 6, wx: rs(10), wy: rs(10), wz: rs(10), ph: R() * 6.28, life: 4.5 + R() * 2.5, col: cols[(R() * cols.length) | 0] });
     }
   }
 

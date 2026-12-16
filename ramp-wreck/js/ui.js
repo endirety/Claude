@@ -1,5 +1,5 @@
 // Screens: loading, garage (upgrades and cars), HUD with touch controls, countdown and results.
-import { UPS, CARS, PAINTS, paintById, upCost, missionInfo } from './data.js';
+import { UPS, CARS, PAINTS, BOOSTS, paintById, upCost, boostCost, missionInfo } from './data.js';
 import { drawCover } from './photo.js';
 
 const $ = id => document.getElementById(id);
@@ -39,6 +39,11 @@ export const ICON = {
   share: svg('<path d="M12 2.6 7 7.6h3.4v7.6h3.2V7.6H17z"/><path d="M5.2 11.2v9.4h13.6v-9.4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>'),
   save: svg('<path d="M12 16.4 7 11.4h3.4V3.6h3.2v7.8H17z"/><path d="M5.2 14.2v6.4h13.6v-6.4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>'),
   replay: svg('<path d="M4.6 13.2a7.6 7.6 0 1 0 2.3-6.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.2 3.6l.6 6.4 6.1-1.9z"/><path d="M10.4 9.3v6.4l5.2-3.2z"/>'),
+  b_rocket: svg('<path d="M20.8 3.2c-4.1-.4-7.6 1.2-10.4 4L7.9 9.7l6.4 6.4 2.5-2.5c2.8-2.8 4.4-6.3 4-10.4z"/><circle cx="15.2" cy="8.8" r="1.8" fill="#0005"/><path d="M7.9 9.7l-3.7.3-2.2 3 4.4.8zM14.3 16.1l-.3 3.7-3 2.2-.8-4.4z"/><path d="M9.6 11.4c-2.4.9-4.6 3.5-5.8 8.8 5.3-1.2 7.9-3.4 8.8-5.8z" fill="#ffe14d"/>'),
+  b_tnt: svg('<rect x="3.6" y="9.4" width="4.6" height="11.8" rx="1.2"/><rect x="9.7" y="9.4" width="4.6" height="11.8" rx="1.2"/><rect x="15.8" y="9.4" width="4.6" height="11.8" rx="1.2"/><path d="M3 13.3h18v2.5H3z" fill="#0006"/><path d="M12 9.4c0-2.7 1.3-4.6 3.8-5.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M17.8 1l.8 1.8 1.9.3-1.4 1.3.4 1.9-1.7-1-1.7 1 .4-1.9-1.4-1.3 1.9-.3z" fill="#ffe14d"/>'),
+  b_bouncy: svg('<circle cx="12" cy="9.2" r="7.2"/><circle cx="12" cy="9.2" r="3.2" fill="#0005"/><path d="M4 21.6h16" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M5.6 18.3l-1.5 1.4M18.4 18.3l1.5 1.4M12 18.1v1.7" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>'),
+  b_lucky: svg('<path d="M4.4 3h4.1l-.3 8.7a3.8 3.8 0 0 0 7.6 0L15.5 3h4.1l.2 8.8a7.8 7.8 0 0 1-15.6 0z" fill="#ffd23f"/><circle cx="6.5" cy="6.2" r=".95" fill="#8a5a00"/><circle cx="6.7" cy="10.4" r=".95" fill="#8a5a00"/><circle cx="17.5" cy="6.2" r=".95" fill="#8a5a00"/><circle cx="17.3" cy="10.4" r=".95" fill="#8a5a00"/>'),
+  check: svg('<path d="M4.5 12.8l4.6 4.6L19.8 6.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
 
@@ -103,6 +108,7 @@ export function createUI(h) {
     vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'), paintBox: $('paintBox'),
     replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'),
     bShot: $('bShot'), shot: $('shot'), shotImg: $('shotImg'), bShotBack: $('bShotBack'), bShare: $('bShare'),
+    boostList: $('boostList'), hBoost: $('hBoost'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
@@ -181,6 +187,15 @@ export function createUI(h) {
     }).join('');
     el.upList.querySelectorAll('.buy').forEach(b => tap(b, () => h.buyUp(b.dataset.up)));
   }
+  function renderBoosts() {
+    el.boostList.innerHTML = BOOSTS.map(b => {
+      const on = save.armed.includes(b.id), cost = boostCost(b, save.best), can = save.cash >= cost;
+      return `<div class="up bst ${on ? 'armed' : ''}"><div class="uic ic-b-${b.id}">${ICON['b_' + b.id]}</div>
+        <div class="umid"><div class="un">${b.name}</div><div class="ui">${b.info}</div></div>
+        <button class="buy ${on ? 'armd' : can ? '' : 'no'}" data-b="${b.id}" aria-label="${on ? 'Sell back ' + b.name : 'Buy ' + b.name}">${on ? ICON.check + 'ARMED' : fmt(cost)}</button></div>`;
+    }).join('') + `<div class="gnote">Boosts last one run. Tap <b>ARMED</b> to sell one back.</div>`;
+    el.boostList.querySelectorAll('.buy').forEach(b => tap(b, () => { if (h.boost(b.dataset.b) === false) deny(b); }));
+  }
   const GOAL_COL = { jump: 'goal', flips: 'goal2', smash: 'goal', air: 'goal3', speed: 'goal2', wreck: 'goal2', boom: 'goal', eject: 'goal3', land: 'goal3', pins: 'goal2', strike: 'goal', rings: 'goal3', gold: 'goal', target: 'goal2', bull: 'goal' };
   function renderGoals() {
     const list = save.ms.active.map(k => missionInfo(save.ms, k));
@@ -223,8 +238,11 @@ export function createUI(h) {
     el.gBest.textContent = `${Math.round(save.best)} m`;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     el.upList.classList.toggle('hidden', tab !== 'up'); el.carView.classList.toggle('hidden', tab !== 'car'); el.goalList.classList.toggle('hidden', tab !== 'goal');
-    el.paintBox.classList.toggle('hidden', tab !== 'car');
-    if (tab === 'up') { renderUps(); h.previewCar(null); } else if (tab === 'goal') { renderGoals(); h.previewCar(null); } else renderCar();
+    el.boostList.classList.toggle('hidden', tab !== 'boost'); el.paintBox.classList.toggle('hidden', tab !== 'car');
+    if (tab === 'up') { renderUps(); h.previewCar(null); } else if (tab === 'goal') { renderGoals(); h.previewCar(null); } else if (tab === 'boost') { renderBoosts(); h.previewCar(null); } else renderCar();
+    // the boosts waiting for the next run ride along on the DRIVE button
+    const chips = BOOSTS.filter(b => save.armed.includes(b.id)).map(b => `<i class="ic-b-${b.id}">${ICON['b_' + b.id]}</i>`).join('');
+    el.bDrive.innerHTML = 'DRIVE' + (chips ? `<span class="dchips">${chips}</span>` : '');
     el.bSound.innerHTML = save.muted ? ICON.soundOff : ICON.sound;
     el.bMusic.innerHTML = save.music ? ICON.music : ICON.musicOff;
     el.bSound.classList.toggle('off', save.muted); el.bMusic.classList.toggle('off', !save.music);
@@ -295,6 +313,17 @@ export function createUI(h) {
       el.goalTxt.textContent = text; el.goalCash.textContent = `+${fmt(reward)}`;
       el.goal.classList.remove('show'); void el.goal.offsetWidth; el.goal.classList.add('show');
       clearTimeout(goalT); goalT = setTimeout(() => el.goal.classList.remove('show'), 2600);
+    },
+    // boost chips under the run's cash: lit while the boost is still to come, dimmed once it is used
+    hudBoosts(list) {
+      el.hBoost.innerHTML = BOOSTS.filter(b => list.includes(b.id)).map(b => `<i class="ic-b-${b.id}" data-b="${b.id}">${ICON['b_' + b.id]}<em></em></i>`).join('');
+    },
+    boostState(id, used, badge = '') {
+      const c = el.hBoost.querySelector(`[data-b="${id}"]`);
+      if (!c) return;
+      if (used !== null) c.classList.toggle('used', used);
+      const em = c.querySelector('em'); em.textContent = badge; em.classList.toggle('on', !!badge);
+      c.classList.remove('kick'); void c.offsetWidth; c.classList.add('kick');
     },
     hint(txt) { el.hint.textContent = txt || ''; el.hint.classList.toggle('hidden', !txt); },
     flash(a = 0.6) { el.flash.style.transition = 'none'; el.flash.style.opacity = a; void el.flash.offsetWidth; el.flash.style.transition = 'opacity .5s'; el.flash.style.opacity = 0; },

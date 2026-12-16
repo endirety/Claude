@@ -103,11 +103,16 @@ function buildEngine() {
   shp.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(g); g.connect(sfx);
   const layer = (type, f, q) => { const n = loopNoise(), b = biquad(type, f, q), gg = gainNode(0); n.connect(b); b.connect(gg); gg.connect(sfx); return [gg, b]; };
   const [gIntake] = layer('bandpass', 1500, 0.9), [gWind, bWind] = layer('bandpass', 650, 0.5), [gNitro] = layer('highpass', 2200), [gScrape] = layer('bandpass', 3200, 1.6);
+  // roof rocket: a rough roar with a crackle (noise through a distorting shaper) and a hiss on top
+  const rn = loopNoise(), rb = biquad('bandpass', 560, 0.45), rs = ac.createWaveShaper(); rs.curve = shaper(6);
+  const rl = biquad('lowpass', 2400, 0.6), gRocket = gainNode(0);
+  rn.connect(rb); rb.connect(rs); rs.connect(rl); rl.connect(gRocket); gRocket.connect(sfx);
+  const [gHiss] = layer('highpass', 3600);
   for (const o of [o1, o2, o3, lfo]) o.start(t);
-  eng = { o1, o2, o3, lfo, lp, g, gIntake, gWind, bWind, gNitro, gScrape };
+  eng = { o1, o2, o3, lfo, lp, g, gIntake, gWind, bWind, gNitro, gScrape, gRocket, gHiss };
 }
-// rpm 0..1, throttle 0..1, speed m/s, boost bool, scrape 0..1
-export function engineUpdate(on, rpm, throttle, speed, boost, scrape) {
+// rpm 0..1, throttle 0..1, speed m/s, boost bool, scrape 0..1, rocket bool (the roof rocket is burning)
+export function engineUpdate(on, rpm, throttle, speed, boost, scrape, rocket = false) {
   if (!eng || !ok()) return;
   const t = ac.currentTime, f = 46 + rpm * 165;
   for (const o of [eng.o1, eng.o2]) o.frequency.setTargetAtTime(f, t, 0.025);
@@ -119,6 +124,8 @@ export function engineUpdate(on, rpm, throttle, speed, boost, scrape) {
   eng.gWind.gain.setTargetAtTime(w * w * 0.55, t, 0.1); eng.bWind.frequency.setTargetAtTime(380 + w * 900, t, 0.1);
   eng.gNitro.gain.setTargetAtTime(boost ? 0.22 : 0, t, 0.04);
   eng.gScrape.gain.setTargetAtTime(Math.min(0.32, scrape), t, 0.04);
+  eng.gRocket.gain.setTargetAtTime(rocket ? 0.3 : 0, t, rocket ? 0.03 : 0.12);
+  eng.gHiss.gain.setTargetAtTime(rocket ? 0.16 : 0, t, rocket ? 0.03 : 0.1);
 }
 
 // ---------- one-shot sounds ----------
@@ -205,6 +212,32 @@ export const play = {
     if (!ok()) return; const t = ac.currentTime;
     [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(t + i * 0.07, f, f, 0.3, 0.14, 'square'));
     play.cheer(1);
+  },
+  rocket() { // the roof rocket lights: a thump, then a rising FWOOSH
+    if (!ok()) return; const t = ac.currentTime;
+    tone(t, 140, 60, 0.3, 0.6); burst(t, 0.12, 0.5, 'lowpass', 1400);
+    burst(t + 0.03, 0.9, 0.7, 'bandpass', 380, 0.7, null, 2600);
+    burst(t + 0.05, 0.6, 0.25, 'highpass', 4000);
+    for (let i = 0; i < 8; i++) burst(t + 0.05 + R() * 0.5, 0.03, 0.18, 'bandpass', 1200 + R() * 2600, 2);
+  },
+  kaboom() { // the TNT: a blast bigger than a barrel, with a second crack and debris raining down
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 0.09, 1, 'highpass', 1800);
+    burst(t, 1.9, 1, 'lowpass', 3200, 0.6, null, 120);
+    tone(t, 120, 26, 1.5, 1); tone(t + 0.02, 240, 60, 0.6, 0.55, 'triangle');
+    burst(t + 0.11, 1.3, 0.75, 'bandpass', 900, 0.6, null, 260);
+    for (let i = 0; i < 26; i++) burst(t + 0.08 + R() ** 1.5 * 2, 0.03 + R() * 0.03, 0.12 + R() * 0.22, 'bandpass', 700 + R() * 3200, 1.6);
+  },
+  boing(n = 1) { // cartoon spring: a wobbling slide up, a little higher with every bounce
+    if (!ok()) return; const t = ac.currentTime, k = 2 ** (Math.min(7, n - 1) / 12), dur = 0.5;
+    const o = ac.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(230 * k, t); o.frequency.exponentialRampToValueAtTime(560 * k, t + 0.12); o.frequency.exponentialRampToValueAtTime(400 * k, t + dur);
+    const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 17; lg.gain.setValueAtTime(70 * k, t); lg.gain.exponentialRampToValueAtTime(8 * k, t + dur);
+    lfo.connect(lg); lg.connect(o.frequency);
+    const g = ac.createGain(); env(g, t, 0.006, 0.42, dur);
+    o.connect(g); g.connect(sfx); o.start(t); o.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05);
+    tone(t, 1400 * k, 900 * k, 0.12, 0.06, 'square');
+    burst(t, 0.06, 0.25, 'lowpass', 600);
   },
   cheer(s = 0.6) { // a swell of crowd noise and a patter of claps; s: 0..1
     if (!ok()) return; const t = ac.currentTime, len = 1.2 + s * 0.65;

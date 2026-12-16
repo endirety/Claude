@@ -1,7 +1,7 @@
 // Procedural 3D cars: the model, raycast suspension, air control, dents, flying parts and the crash-test dummy.
 import * as THREE from '../vendor/three.min.js';
 import * as TX from './textures.js';
-import { GRAVITY } from './data.js';
+import { GRAVITY, ROCKET } from './data.js';
 import { GR, groups } from './world.js';
 import { merge, tint, rng } from './geo.js';
 
@@ -358,6 +358,7 @@ export class Car {
     this.pitchAcc = 0; this.rollAcc = 0; this.flipsThisAir = 0; this.rollsThisAir = 0; this.sinceLaunch = 0; this.flipCount = { back: 0, front: 0, roll: 0 };
     this.speed = 0; this.maxZ = 0; this.landZ = null; this.pv = { x: 0, y: 0, z: 0 }; this.grounded = 0; this.scrape = 0;
     this.ray = null; this.cleanT = -1; this.log = null; // log: set by the replay recorder
+    this.rocketT = 0; this.rocketFlame = null; this.boost = null; this.boostKey = ''; this.wob = { t: 9, k: 0 }; // boosts (boosts.js)
   }
 
   mat(m) { this.mats.push(m); return m; }
@@ -383,7 +384,7 @@ export class Car {
     const glass = this.mat(new THREE.MeshPhysicalMaterial({ color: 0x0b1218, metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.74, envMapIntensity: 2.6, clearcoat: 1, clearcoatRoughness: 0.02 }));
     const head = this.mat(new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xfff0c8, emissiveIntensity: 1.4, roughness: 0.2 }));
     const tail = this.mat(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: 1.1, roughness: 0.3 }));
-    const rubber = this.mat(new THREE.MeshStandardMaterial({ color: 0x1c1c1f, roughness: 0.9 }));
+    const rubber = this.rubber = this.mat(new THREE.MeshStandardMaterial({ color: 0x1c1c1f, roughness: 0.9 }));
     const rimMat = this.mat(new THREE.MeshStandardMaterial({ color: S.rim, metalness: 0.85, roughness: 0.28, vertexColors: true }));
     this.dummyMat = this.mat(new THREE.MeshStandardMaterial({ color: 0xf3c623, roughness: 0.55 }));
     this.headMat = this.mat(new THREE.MeshStandardMaterial({ map: sharedTex.head, roughness: 0.5 }));
@@ -782,6 +783,14 @@ export class Car {
       rb.applyImpulse({ x: fw.x * f, y: fw.y * f, z: fw.z * f }, true);
       this.fuel = Math.max(0, this.fuel - dt); this.boosting = true;
     }
+    // a roof rocket pushes along the flight path, so the stunt rings planned for it stay on the line
+    if (this.rocketT > 0) {
+      const f = m * ROCKET.acc * dt / Math.max(speed, 1e-3);
+      if (speed > 2) rb.applyImpulse({ x: lv.x * f, y: lv.y * f, z: lv.z * f }, true);
+      else { const g = m * ROCKET.acc * dt; rb.applyImpulse({ x: fw.x * g, y: fw.y * g, z: fw.z * g }, true); }
+      this.rocketT = Math.max(0, this.rocketT - dt);
+      if (this.rocketT === 0) this.events.push({ type: 'rocketOut' });
+    }
     const kd = 0.00035 * speed * m * dt;
     rb.applyImpulse({ x: -lv.x * kd, y: -lv.y * kd, z: -lv.z * kd }, true);
     this.pv = rb.linvel();
@@ -817,7 +826,7 @@ export class Car {
     if (dv > 3.2) this.impact(dv, _a.set(dx / dv, dy / dv, dz / dv));
   }
 
-  impact(dv, dirW) {
+  impact(dv, dirW, src = '') {
     const S = this.S, F = this.F, rb = this.rb, r = rb.rotation(), t = rb.translation();
     _q.set(r.x, r.y, r.z, r.w); _qi.copy(_q).invert();
     const d = _b.copy(dirW).applyQuaternion(_qi);
@@ -846,7 +855,7 @@ export class Car {
       const roofGone = this.parts.some(q => q.name === 'roof' && q.off);
       if ((roofGone && dv > 6) || (this.glassBroken && dv > 22) || (this.damage >= 92 && dv > 9)) this.eject();
     }
-    this.events.push({ type: 'impact', dv, pos: wp, roof: roofHit });
+    this.events.push({ type: 'impact', dv, pos: wp, roof: roofHit, dir: dirW.clone(), src });
     if (this.log) this.log('hit', dv);
   }
   partPos(part, out) {
@@ -892,6 +901,7 @@ export class Car {
     if (this.log) this.log('detach', this.parts.indexOf(part));
     const obj = part.obj, rw = this.rw, R = this.R;
     if (part.kind === 'light') { this.events.push({ type: 'glass', small: true, pos: obj.getWorldPosition(new THREE.Vector3()) }); this.looseVisual(part); return; }
+    if (part.kind === 'gone') { this.looseVisual(part); return; }
     if (part.kind === 'wheel') { const w = part.wheel; if (w.col && rw) { rw.removeCollider(w.col, true); w.col = null; } }
     const { pos, quat } = this.looseVisual(part);
     let half;
@@ -916,7 +926,7 @@ export class Car {
   // The replay runs this again; refit() undoes it.
   looseVisual(part) {
     const obj = part.obj;
-    if (part.kind === 'light') { obj.visible = false; return null; }
+    if (part.kind === 'light' || part.kind === 'gone') { obj.visible = false; return null; }
     const home = part.home || (part.home = { parent: obj.parent, pos: obj.position.clone(), quat: obj.quaternion.clone(), c: null, sz: null });
     if (part.kind === 'patch') {
       const g = obj.geometry;
@@ -941,7 +951,7 @@ export class Car {
   // put a loose part back where it came from (the replay rewinds the crash)
   refit(part) {
     const obj = part.obj, home = part.home;
-    if (part.kind === 'light') { obj.visible = true; return; }
+    if (part.kind === 'light' || part.kind === 'gone') { obj.visible = true; return; }
     if (!home) return;
     if (obj.parent) obj.parent.remove(obj);
     home.parent.add(obj); obj.position.copy(home.pos); obj.quaternion.copy(home.quat);
@@ -995,13 +1005,8 @@ export class Car {
       const t = this.rb.translation(), q = this.rb.rotation();
       this.group.position.set(t.x, t.y, t.z); this.group.quaternion.set(q.x, q.y, q.z, q.w);
     }
-    const fl = this.flame;
-    fl.visible = !!this.boosting;
-    if (fl.visible) {
-      const R = Math.random, len = 0.8 + R() * 0.45;
-      fl.scale.set(0.85 + R() * 0.3, 0.85 + R() * 0.3, len);
-      fl.children[1].scale.z = 0.75 + R() * 0.35;
-    }
+    this.flames(!!this.boosting, this.rocketT > 0);
+    this.wobble(dt);
     for (const w of this.wheels) {
       if (w.off) continue;
       w.pivot.position.set(w.x, w.ya - w.l, w.z);
@@ -1014,6 +1019,22 @@ export class Car {
       const t = d.body.translation(), q = d.body.rotation();
       d.obj.position.set(t.x, t.y, t.z); d.obj.quaternion.set(q.x, q.y, q.z, q.w);
     }
+  }
+  // the nitro flame and the roof rocket's flame, flickering (the replay sets them from its samples)
+  flames(boost, rocket) {
+    const R = Math.random, fl = this.flame, rf = this.rocketFlame;
+    fl.visible = boost;
+    if (boost) { fl.scale.set(0.85 + R() * 0.3, 0.85 + R() * 0.3, 0.8 + R() * 0.45); fl.children[1].scale.z = 0.75 + R() * 0.35; }
+    if (rf) { rf.visible = rocket; if (rocket) { const w = 0.88 + R() * 0.24; rf.scale.set(w, w, 0.8 + R() * 0.5); rf.children[1].scale.z = 0.7 + R() * 0.45; } }
+  }
+  // squash and stretch of the body when the bouncy tyres throw it back up: a quick, wobbling spring
+  squash(k) { this.wob.t = 0; this.wob.k = k; }
+  wobble(dt) {
+    const w = this.wob;
+    if (w.t > 1.2) return;
+    w.t += dt;
+    const a = w.t > 1.2 ? 0 : w.k * Math.exp(-w.t * 7) * Math.cos(w.t * 30);
+    this.root.scale.set(1 + a * 0.16, 1 - a * 0.26, 1 + a * 0.1);
   }
   dummyPos(out) { if (!this.dummyBody) return null; const t = this.dummyBody.translation(); return out.set(t.x, t.y, t.z); }
 
