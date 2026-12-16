@@ -998,6 +998,7 @@ async function start(hot) {
     W = createWorld(renderer, { mobile, arena: S.arena, friction: arenaById(S.arena).ground });
     W.buildTrack(S.up.ramp);
     W.onTime = T => propGlow(T.neon || 1);
+    W.onWeed = p => { if (state === 'run' && fx) { SND.play.swoosh(); pop('TUMBLEWEED!', p, 'part', 0.5); fx.dust(p, 3, 0.6); } };
     if (S.time !== 'day') W.setTime(S.time); else W.onTime(W.timeT);
     ui.loading(0.8, 'Placing the crates…');
     await sleep(20);

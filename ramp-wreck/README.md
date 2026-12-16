@@ -8,6 +8,7 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `index.html`: page layout and all CSS (garage, HUD, results, loading screen).
 - `js/main.js`: start-up, game states, camera, physics stepping, scoring and saving.
 - `js/world.js`: sky, lighting and time of day (noon, sunset, night, each with its own colours per arena), the three arenas (Desert Canyon: mesas, cactus and sand; Frosty Peaks: snowy peaks, pine groves, snow fences, falling snow and string lights on the ramp; Neon City: see `city.js`), ramp tower (rebuilt per ramp level), floodlights, garage pit.
+- `js/desertlife.js`: life in the desert: tumbleweeds rolling across the landing field in the wind (drive into one and it flies), vultures circling overhead and a dust devil wandering on the flats.
 - `js/city.js`: Neon City: blocks of buildings down both sides of the landing boulevard (offices, glass towers, brick and art-deco blocks, drawn by one shader with lit windows, shops and setbacks), a glass spire at the far end, a distant skyline, neon signs and roof lines, rooftop billboards with blinking aerial lights, street lamps, jersey barriers, wet-road puddles that mirror the lights, and reflections of the city in the car's paint.
 - `js/stands.js`: grandstands along the landing strip with a crowd that cheers big moments.
 - `js/car.js`: procedural 3D cars, paint finishes (gloss, matte, metal flake, chrome, colour shift), suspension, air control, dents, parts that fly off, crash-test dummy.

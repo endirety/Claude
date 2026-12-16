@@ -5,6 +5,7 @@ import { rampSpec } from './data.js';
 import { rng, barMatrix, jitter, merge, tint } from './geo.js';
 import { createStands, standsFree } from './stands.js';
 import { buildCity } from './city.js';
+import { buildDesertLife } from './desertlife.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
 export const GR = { GROUND: 1, CAR: 2, PROP: 4, DEBRIS: 8, DUMMY: 16 };
@@ -167,11 +168,11 @@ function labelQuad(b, cx, cy, cz, hw, hh, i, flat) {
 export const TIMES = ['day', 'dusk', 'night'];
 const TIME = {
   day: { sun: [0.45, 0.58, -0.68], sunCol: '#fff0da', sunI: 2.9, top: '#2a62c6', mid: '#7fb2e8', hor: '#f3d8b6', gnd: '#d6ad7e', disk: '#fff0d2', halo: 1, cloud: [0.97, 0.93, 0.9], stars: 0,
-    hemiSky: '#d2e3ff', hemiGnd: '#c99a66', hemiI: 0.95, fog: '#efd6b4', fogNear: 320, fogFar: 2600, env: 0.6, exp: 1.0, lamps: 0, boards: 0 },
+    hemiSky: '#d2e3ff', hemiGnd: '#c99a66', hemiI: 0.95, fog: '#efd6b4', fogNear: 320, fogFar: 2600, env: 0.6, exp: 1.0, lamps: 0, boards: 0, dust: '#cfa77a', dustA: 0.7 },
   dusk: { sun: [0.5, 0.15, 0.85], sunCol: '#ffbb82', sunI: 3.3, top: '#27357f', mid: '#d9787a', hor: '#ffbf7a', gnd: '#c98a5e', disk: '#ffd49a', halo: 1.3, cloud: [0.95, 0.46, 0.36], stars: 0,
-    hemiSky: '#f4b8a0', hemiGnd: '#6a4432', hemiI: 0.55, fog: '#e39d78', fogNear: 420, fogFar: 3300, env: 0.5, exp: 0.98, lamps: 0.45, boards: 0.25 },
+    hemiSky: '#f4b8a0', hemiGnd: '#6a4432', hemiI: 0.55, fog: '#e39d78', fogNear: 420, fogFar: 3300, env: 0.5, exp: 0.98, lamps: 0.45, boards: 0.25, dust: '#cf8660', dustA: 0.6 },
   night: { sun: [0.5, 0.62, -0.6], sunCol: '#c3d2ff', sunI: 1.7, top: '#02060f', mid: '#08152f', hor: '#1f2f5a', gnd: '#0d111c', disk: '#e4ecff', halo: 0.3, cloud: [0.02, 0.026, 0.05], stars: 1,
-    hemiSky: '#5068a8', hemiGnd: '#2a2420', hemiI: 0.62, fog: '#0b1426', fogNear: 170, fogFar: 1800, env: 0.32, exp: 1.2, lamps: 1, boards: 0.9 },
+    hemiSky: '#5068a8', hemiGnd: '#2a2420', hemiI: 0.62, fog: '#0b1426', fogNear: 170, fogFar: 1800, env: 0.32, exp: 1.2, lamps: 1, boards: 0.9, dust: '#2a3550', dustA: 0.35 },
 };
 
 // the same three times of day up in the snow: crisp blue noon, pink alpenglow, a moonlit night; flake: falling snow colour and opacity
@@ -297,6 +298,12 @@ export function createWorld(renderer, opt = {}) {
     mesh.receiveShadow = true; grp.add(mesh);
   };
 
+  // the desert floor's height: flat where we play, dunes further out
+  const duneY = (x, z) => {
+    const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
+    const f = Math.min(1, Math.hypot(dx, dz) / 600), f2 = f * f * (3 - 2 * f);
+    return f2 * Math.max(0, 26 + 18 * Math.sin(x * 0.0052 + 1.7) * Math.cos(z * 0.0047) + 10 * Math.sin(x * 0.012 - z * 0.009) + 6 * Math.sin(z * 0.023 + x * 0.004));
+  };
   function desert(grp) {
     { // the desert floor: flat where we play, dunes further out
       const geo = new THREE.PlaneGeometry(7000, 7000, 160, 160);
@@ -357,6 +364,7 @@ export function createWorld(renderer, opt = {}) {
     const shrubGeo = jitter(new THREE.IcosahedronGeometry(1, 0), 0.4, 9); shrubGeo.scale(1, 0.55, 1);
     const shrubs = new THREE.InstancedMesh(shrubGeo, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 280);
     place(shrubs, 280, 0.3, 0.95, 380, 0.15, ['#8d8a4c', '#7b7a44', '#a09a5a', '#6f7a3e']);
+    life = buildDesertLife(grp, { ground: duneY, onPunt: p => { if (W.onWeed) W.onWeed(p); } });
   }
 
   // a snowy pine: four tiers of branches, each with snow lying on top
@@ -461,13 +469,14 @@ export function createWorld(renderer, opt = {}) {
     place(drifts, 240, 0.6, 2.4, 420, 0.12, ['#ffffff', '#eef3f9', '#e3eaf3']);
   }
 
-  let arenaGroup = null, city = null;
+  let arenaGroup = null, city = null, life = null;
   function buildArena(id) {
     if (arenaGroup) {
       scene.remove(arenaGroup);
       arenaGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); if (o.isInstancedMesh) o.dispose(); });
     }
     if (city) { city.dispose(); city = null; }
+    life = null;
     arenaGroup = new THREE.Group(); scene.add(arenaGroup);
     if (id === 'snow') snowy(arenaGroup);
     else if (id === 'city') { city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES }); city.setHdr(W.hdr); }
@@ -706,6 +715,7 @@ export function createWorld(renderer, opt = {}) {
     },
     // with the glow off, light is added on the screen after tone mapping: the city's lamp pools are redone for that
     hdr: true,
+    get life() { return life; },
     setHdr(on) { W.hdr = on; if (city) { city.setHdr(on); city.setTime(W.timeT || TIMESETS.city.night); } },
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
     update(dt, focus, cam) {
@@ -713,6 +723,7 @@ export function createWorld(renderer, opt = {}) {
       sky.position.copy(cam.position);
       skyMat.uniforms.uTime.value += dt;
       if (city) city.update(dt);
+      if (life) life.update(dt, focus);
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);
       sun.target.position.copy(focus); sun.target.updateMatrixWorld();
       if (snowfall.visible) {
@@ -739,6 +750,7 @@ export function createWorld(renderer, opt = {}) {
       bulbMat.color.setScalar(T.lamps > 0.5 ? 2.4 : T.lamps > 0 ? 1.5 : 1); starMat.emissiveIntensity = T.lamps > 0.5 ? 3.2 : T.lamps > 0 ? 1.6 : 0.7;
       if (T.flake) { const u = snowfall.material.uniforms; u.uCol.value.setRGB(T.flake[0], T.flake[1], T.flake[2]); u.uOp.value = T.flakeA; }
       if (city) city.setTime(T);
+      if (life) life.setTime(T);
       bakeEnv();
       W.time = TIME[name] ? name : 'day'; W.timeT = T;
       if (W.onTime) W.onTime(T);
