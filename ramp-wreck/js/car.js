@@ -358,6 +358,7 @@ export class Car {
     this.pitchAcc = 0; this.rollAcc = 0; this.flipsThisAir = 0; this.rollsThisAir = 0; this.sinceLaunch = 0; this.flipCount = { back: 0, front: 0, roll: 0 };
     this.speed = 0; this.maxZ = 0; this.landZ = null; this.pv = { x: 0, y: 0, z: 0 }; this.grounded = 0; this.scrape = 0;
     this.ray = null; this.cleanT = -1; this.log = null; // log: set by the replay recorder
+    this.grip = 1; // how well the tyres hold the ground (the arena sets it)
     this.rocketT = 0; this.rocketFlame = null; this.boost = null; this.boostKey = ''; this.wob = { t: 9, k: 0 }; // boosts (boosts.js)
   }
 
@@ -747,9 +748,9 @@ export class Car {
       fg.normalize();
       const sg = _e.crossVectors(n, fg);
       const vLat = vp.x * sg.x + vp.y * sg.y + vp.z * sg.z, vLong = vp.x * fg.x + vp.y * fg.y + vp.z * fg.z;
-      const mE = m / 4, maxJ = 1.05 * Fs * dt;
+      const mE = m / 4, maxJ = 1.05 * Fs * dt * this.grip; // grip: below 1 on ice
       const jLat = clamp(-vLat * mE * 0.9, -maxJ, maxJ);
-      const brake = this.touched ? 0.55 : 0.03;
+      const brake = (this.touched ? 0.55 : 0.03) * this.grip;
       const jLong = -Math.sign(vLong) * Math.min(Math.abs(vLong) * mE, brake * Fs * dt);
       w.slip = Math.hypot(vLat, this.touched ? vLong : 0);
       const J = Fs * dt;

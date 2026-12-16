@@ -190,6 +190,16 @@ export const play = {
     burst(t + 0.15, 0.45, 0.34, 'highpass', 4300);
     burst(t + 0.15, 0.45, 0.14, 'bandpass', 7200, 0.8);
   },
+  poof(s = 0.6) { // a snowman bursting: a soft whump and a crunchy spray of snow
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 0.3, 0.4 + s * 0.3, 'lowpass', 900, 0.7, null, 280); tone(t, 125, 55, 0.18, 0.3 + s * 0.15);
+    burst(t + 0.02, 0.24, 0.2, 'bandpass', 3300, 1.3, null, 1700);
+  },
+  gift() { // a present bursting open: a papery rip and a sparkle of little bells
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 0.12, 0.32, 'bandpass', 2300, 1.2, null, 4400);
+    [1568, 2093, 2637, 3136].forEach((f, i) => { tone(t + 0.03 + i * 0.045, f, f, 0.4, 0.07, 'sine'); tone(t + 0.03 + i * 0.045, f * 2.76, f * 2.76, 0.12, 0.018, 'sine'); });
+  },
   pin(s = 0.5) { // hollow plastic clack
     if (!ok()) return; const t = ac.currentTime, f = 880 + R() * 260;
     burst(t, 0.07, 0.3 + s * 0.3, 'bandpass', 2300 + R() * 500, 2.2);
@@ -257,7 +267,8 @@ const KICK = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0];
 const SNARE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1];
 const BASS = [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0];
 const ARP = [0, 1, 2, 1, 0, 2, 1, 2];
-let nextT = 0, stepI = 0;
+let nextT = 0, stepI = 0, bells = false;
+export function setBells(on) { bells = on; } // sleigh bells over the beat in the snow
 function schedule() {
   if (!ok() || !musicOn) { if (ac) nextT = ac.currentTime + 0.05; return; }
   if (nextT < ac.currentTime) nextT = ac.currentTime + 0.05;
@@ -267,7 +278,13 @@ function musicStep(i, t) {
   const s = i % 16, bar = Math.floor(i / 16), [root, maj] = CHORDS[bar];
   if (KICK[s]) { tone(t, 150, 42, 0.22, 0.85, 'sine', mus); burst(t, 0.02, 0.25, 'highpass', 3000, 0.7, mus); }
   if (SNARE[s] && !(s === 15 && bar % 2 === 0)) { burst(t, 0.16, 0.42, 'bandpass', 1900, 0.8, mus); tone(t, 210, 160, 0.08, 0.22, 'triangle', mus); }
-  if (s % 2 === 0) burst(t, s % 8 === 6 ? 0.12 : 0.035, 0.16, 'highpass', 7500, 0.8, mus);
+  if (s % 2 === 0) {
+    if (bells) { // a shake of sleigh bells on every eighth, harder on the beat
+      const k = s % 4 === 0 ? 1 : 0.6;
+      burst(t, 0.1, 0.2 * k, 'bandpass', 6800 + R() * 900, 3, mus); burst(t + 0.018, 0.07, 0.12 * k, 'bandpass', 8600, 3, mus);
+      tone(t, 4186, 4186, 0.07, 0.022 * k, 'sine', mus); tone(t + 0.01, 5588, 5588, 0.06, 0.016 * k, 'sine', mus);
+    } else burst(t, s % 8 === 6 ? 0.12 : 0.035, 0.16, 'highpass', 7500, 0.8, mus);
+  }
   if (BASS[s]) {
     const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(root - 12 + (s === 14 ? 12 : 0));
     const f = biquad('lowpass', 1100, 2), g = ac.createGain(); env(g, t, 0.005, 0.32, ST * 1.8);

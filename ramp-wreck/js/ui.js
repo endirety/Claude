@@ -1,5 +1,5 @@
 // Screens: loading, garage (upgrades and cars), HUD with touch controls, countdown and results.
-import { UPS, CARS, PAINTS, BOOSTS, paintById, upCost, boostCost, missionInfo } from './data.js';
+import { UPS, CARS, PAINTS, BOOSTS, ARENAS, paintById, upCost, boostCost, missionInfo, arenaById, arenaOpen } from './data.js';
 import { drawCover } from './photo.js';
 
 const $ = id => document.getElementById(id);
@@ -43,6 +43,8 @@ export const ICON = {
   b_tnt: svg('<rect x="3.6" y="9.4" width="4.6" height="11.8" rx="1.2"/><rect x="9.7" y="9.4" width="4.6" height="11.8" rx="1.2"/><rect x="15.8" y="9.4" width="4.6" height="11.8" rx="1.2"/><path d="M3 13.3h18v2.5H3z" fill="#0006"/><path d="M12 9.4c0-2.7 1.3-4.6 3.8-5.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M17.8 1l.8 1.8 1.9.3-1.4 1.3.4 1.9-1.7-1-1.7 1 .4-1.9-1.4-1.3 1.9-.3z" fill="#ffe14d"/>'),
   b_bouncy: svg('<circle cx="12" cy="9.2" r="7.2"/><circle cx="12" cy="9.2" r="3.2" fill="#0005"/><path d="M4 21.6h16" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M5.6 18.3l-1.5 1.4M18.4 18.3l1.5 1.4M12 18.1v1.7" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>'),
   b_lucky: svg('<path d="M4.4 3h4.1l-.3 8.7a3.8 3.8 0 0 0 7.6 0L15.5 3h4.1l.2 8.8a7.8 7.8 0 0 1-15.6 0z" fill="#ffd23f"/><circle cx="6.5" cy="6.2" r=".95" fill="#8a5a00"/><circle cx="6.7" cy="10.4" r=".95" fill="#8a5a00"/><circle cx="17.5" cy="6.2" r=".95" fill="#8a5a00"/><circle cx="17.3" cy="10.4" r=".95" fill="#8a5a00"/>'),
+  mtn: svg('<path d="M14.2 4.5 22.5 19.5h-21l6.1-10 3.4 5.3z"/><path d="M14.2 4.5l2.6 4.7-1.4 1.1-1.2-1.3-1.3 1.6-.9-1.1z" fill="rgba(255,255,255,.55)"/>'),
+  lock: svg('<rect x="5" y="10.5" width="14" height="11" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6"/>'),
   check: svg('<path d="M4.5 12.8l4.6 4.6L19.8 6.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
@@ -94,6 +96,69 @@ function swatchBg(p, stock) {
   return `${dots}radial-gradient(circle at 34% 28%, ${hi} 0, ${b} 46%, ${lo} 100%)`;
 }
 
+// the picture on each arena's card: sky, the skyline, the ground, a ramp, and the arena's own touches
+const artCache = {};
+function arenaArt(id) {
+  if (artCache[id]) return artCache[id];
+  const c = document.createElement('canvas'); c.width = 600; c.height = 240; const g = c.getContext('2d');
+  let seed = id === 'snow' ? 7 : 3; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const snow = id === 'snow', W = 600, H = 240, hz = 160;
+  const sky = g.createLinearGradient(0, 0, 0, hz);
+  if (snow) { sky.addColorStop(0, '#1d58c4'); sky.addColorStop(0.6, '#7db6ee'); sky.addColorStop(1, '#e8f1fb'); }
+  else { sky.addColorStop(0, '#2459bd'); sky.addColorStop(0.6, '#7fb2e8'); sky.addColorStop(1, '#f6d9b2'); }
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const sun = g.createRadialGradient(470, 52, 0, 470, 52, 90); sun.addColorStop(0, 'rgba(255,250,235,1)'); sun.addColorStop(0.12, 'rgba(255,246,220,.95)'); sun.addColorStop(1, 'rgba(255,240,210,0)');
+  g.fillStyle = sun; g.fillRect(0, 0, W, H);
+  if (snow) {
+    for (const [x0, w, h, rock] of [[-40, 260, 120, '#7d8ca3'], [150, 300, 150, '#6f7f97'], [380, 280, 112, '#8493a9'], [520, 200, 90, '#7a89a0']]) {
+      const ax = x0 + w * (0.4 + R() * 0.2), ay = hz - h;
+      g.fillStyle = rock; g.beginPath(); g.moveTo(x0, hz); g.lineTo(ax, ay); g.lineTo(x0 + w, hz); g.fill();
+      g.fillStyle = '#f5f9fd'; g.beginPath(); g.moveTo(ax, ay); // the snowcap, with a ragged lower edge
+      const L = ax - (ax - x0) * 0.45, Rr = ax + (x0 + w - ax) * 0.45, cy = ay + h * 0.45;
+      g.lineTo(Rr, cy); for (let k = 1; k < 6; k++) { const x = Rr + (L - Rr) * k / 6; g.lineTo(x, cy + (k % 2 ? 14 : -6) + R() * 6); } g.lineTo(L, cy); g.fill();
+      g.fillStyle = 'rgba(40,60,100,.18)'; g.beginPath(); g.moveTo(ax, ay); g.lineTo(x0 + w, hz); g.lineTo(ax + (x0 + w - ax) * 0.2, hz); g.fill();
+    }
+  } else {
+    for (const [x0, w, h, col] of [[-30, 220, 70, '#c56a3c'], [170, 150, 96, '#b4532d'], [380, 260, 60, '#cf7a45'], [520, 140, 84, '#a94a2a']]) {
+      g.fillStyle = col; g.beginPath(); g.moveTo(x0, hz); g.lineTo(x0 + 18, hz - h); g.lineTo(x0 + w - 18, hz - h); g.lineTo(x0 + w, hz); g.fill();
+      g.fillStyle = 'rgba(255,220,170,.22)'; for (let k = 1; k < 4; k++) g.fillRect(x0 + 6 + k * 3, hz - h + k * h / 4, w - 12 - k * 6, 4);
+      g.fillStyle = 'rgba(80,20,0,.2)'; g.beginPath(); g.moveTo(x0 + w * 0.55, hz - h); g.lineTo(x0 + w - 18, hz - h); g.lineTo(x0 + w, hz); g.lineTo(x0 + w * 0.6, hz); g.fill();
+    }
+  }
+  const gr = g.createLinearGradient(0, hz, 0, H);
+  if (snow) { gr.addColorStop(0, '#dfe9f5'); gr.addColorStop(1, '#f7fafd'); } else { gr.addColorStop(0, '#d9a56b'); gr.addColorStop(1, '#ecc48e'); }
+  g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+  // the strip and the ramp
+  g.fillStyle = snow ? 'rgba(150,175,210,.35)' : 'rgba(150,95,50,.3)'; g.beginPath(); g.moveTo(250, hz); g.lineTo(330, hz); g.lineTo(470, H); g.lineTo(160, H); g.fill();
+  g.fillStyle = '#3b3d44'; g.beginPath(); g.moveTo(40, 212); g.lineTo(178, 212); g.quadraticCurveTo(205, 205, 222, 176); g.lineTo(222, 212); g.lineTo(240, 212); g.lineTo(240, 222); g.lineTo(40, 222); g.fill();
+  g.fillStyle = '#ffcc1f'; g.beginPath(); g.moveTo(214, 186); g.lineTo(222, 176); g.lineTo(222, 186); g.fill();
+  if (snow) {
+    const BUL = ['#ff3b30', '#ffd60a', '#30d158', '#0a84ff'];
+    for (let k = 0; k < 13; k++) { const x = 48 + k * 13.5, y = k < 10 ? 207 : 207 - (k - 9) * 8; g.fillStyle = BUL[k % 4]; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); }
+    for (const [x, y, sc] of [[60, 168, 1], [92, 176, 0.8], [522, 176, 1.1], [560, 168, 0.9], [355, 162, 0.55], [395, 164, 0.6], [130, 160, 0.5]]) {
+      for (let k = 0; k < 3; k++) {
+        const w = (26 - k * 6) * sc, top = y - (26 + k * 14) * sc, base = y - k * 12 * sc;
+        g.fillStyle = '#245a36'; g.beginPath(); g.moveTo(x - w, base); g.lineTo(x, top); g.lineTo(x + w, base); g.fill();
+        g.fillStyle = '#f2f6fb'; g.beginPath(); g.moveTo(x - w * 0.55, base - (base - top) * 0.45); g.lineTo(x, top); g.lineTo(x + w * 0.55, base - (base - top) * 0.45); g.fill();
+      }
+    }
+    // a snowman by the strip
+    g.fillStyle = '#ffffff'; for (const [y, r] of [[200, 15], [180, 11], [164, 8]]) { g.beginPath(); g.arc(470, y, r, 0, 7); g.fill(); }
+    g.fillStyle = '#1c1d22'; g.fillRect(463, 147, 14, 10); g.fillRect(459, 156, 22, 3); g.fillStyle = '#ff7a12'; g.beginPath(); g.moveTo(470, 163); g.lineTo(482, 165); g.lineTo(470, 167); g.fill();
+    g.fillStyle = '#d8202c'; g.fillRect(461, 171, 18, 5);
+    g.fillStyle = '#fff'; for (let k = 0; k < 70; k++) { g.globalAlpha = 0.5 + R() * 0.5; g.beginPath(); g.arc(R() * W, R() * H, 0.8 + R() * 2.2, 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+  } else {
+    for (const [x, y, sc] of [[80, 196, 1], [540, 204, 1.2], [120, 175, 0.6], [440, 172, 0.55]]) {
+      g.fillStyle = '#4f8236'; const rr = 7 * sc;
+      g.fillRect(x - rr / 2, y - 52 * sc, rr, 52 * sc); g.fillRect(x - 20 * sc, y - 34 * sc, 5 * sc, 16 * sc); g.fillRect(x - 20 * sc, y - 22 * sc, 17 * sc, 5 * sc);
+      g.fillRect(x + 13 * sc, y - 42 * sc, 5 * sc, 18 * sc); g.fillRect(x + 3 * sc, y - 28 * sc, 15 * sc, 5 * sc);
+    }
+    for (const [x, col] of [[452, '#2f74c0'], [470, '#d8302a'], [488, '#2f74c0']]) { g.fillStyle = col; g.fillRect(x, 186, 14, 20); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 192, 14, 2); g.fillRect(x, 199, 14, 2); }
+  }
+  return (artCache[id] = c.toDataURL('image/jpeg', 0.86));
+}
+
 export function createUI(h) {
   const el = {
     load: $('load'), loadBar: $('loadBar'), loadTxt: $('loadTxt'),
@@ -108,7 +173,7 @@ export function createUI(h) {
     vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'), paintBox: $('paintBox'),
     replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'),
     bShot: $('bShot'), shot: $('shot'), shotImg: $('shotImg'), bShotBack: $('bShotBack'), bShare: $('bShare'),
-    boostList: $('boostList'), hBoost: $('hBoost'),
+    boostList: $('boostList'), hBoost: $('hBoost'), bArena: $('bArena'), arenas: $('arenas'), arenaList: $('arenaList'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
@@ -160,6 +225,29 @@ export function createUI(h) {
     const a = document.createElement('a'); a.href = shot.url; a.download = shot.file.name; document.body.appendChild(a); a.click(); a.remove();
   });
   el.replay.addEventListener('pointerdown', e => { e.preventDefault(); h.skipReplay(); });
+  // the arena picker
+  const ar = { open: false };
+  const closeArenas = () => {
+    if (!ar.open) return;
+    ar.open = false; el.arenas.classList.remove('on');
+    setTimeout(() => { if (!ar.open) el.arenas.classList.add('hidden'); }, 260);
+  };
+  function renderArenas() {
+    el.arenaList.innerHTML = ARENAS.map(a => {
+      const open = arenaOpen(a, save.best), sel = save.arena === a.id, k = Math.min(1, save.best / Math.max(1, a.unlock));
+      const lock = open ? '' : `<span class="alock">${ICON.lock}<b>Jump ${a.unlock} m to unlock</b><span class="abar"><i style="width:${(k * 100).toFixed(1)}%"></i></span><small>Best ${Math.round(save.best)} m</small></span>`;
+      const go = sel ? `<span class="ago here">${ICON.check}HERE</span>` : open ? '<span class="ago">GO</span>' : `<span class="ago no">${ICON.lock}</span>`;
+      return `<button class="acard ${sel ? 'sel' : ''} ${open ? '' : 'lock'}" data-id="${a.id}"><span class="art" style="background-image:url(${arenaArt(a.id)})"></span>${lock}<span class="ainfo"><span class="amid"><b class="an">${a.name}</b><span class="ad">${a.info}</span></span>${go}</span></button>`;
+    }).join('');
+    el.arenaList.querySelectorAll('.acard').forEach(b => tap(b, () => {
+      const id = b.dataset.id;
+      if (id === save.arena) { h.click(); closeArenas(); return; }
+      if (h.arena(id) === false) deny(b); else closeArenas();
+    }));
+  }
+  tap(el.bArena, () => { if (h.openArenas() === false) return; renderArenas(); ar.open = true; el.arenas.classList.remove('hidden'); requestAnimationFrame(() => el.arenas.classList.add('on')); });
+  tap($('bArenaX'), () => { h.click(); closeArenas(); });
+  el.arenas.addEventListener('click', e => { if (e.target === el.arenas) { h.click(); closeArenas(); } });
   // swipe between cars
   let sx = null;
   el.carView.addEventListener('pointerdown', e => { sx = e.clientX; });
@@ -247,6 +335,8 @@ export function createUI(h) {
     el.bMusic.innerHTML = save.music ? ICON.music : ICON.musicOff;
     el.bSound.classList.toggle('off', save.muted); el.bMusic.classList.toggle('off', !save.music);
     el.bTime.innerHTML = ICON[save.time] || ICON.day;
+    el.bArena.innerHTML = `${ICON.mtn}<span>${arenaById(save.arena).name}</span><i class="chev"></i>`;
+    el.bArena.classList.toggle('new', !!save.newArena);
   }
 
   let trickT = null, countT = null, goalT = null;
@@ -260,6 +350,7 @@ export function createUI(h) {
       el.hud.classList.toggle('hidden', state !== 'run' && state !== 'countdown');
       el.results.classList.toggle('hidden', state !== 'results');
       if (state !== 'results') closeShot();
+      if (state !== 'garage') closeArenas();
       // replay: letterbox bars slide in once the overlay is showing
       el.replay.classList.toggle('hidden', state !== 'replay');
       if (state === 'replay') { el.rpSlow.classList.remove('on'); requestAnimationFrame(() => requestAnimationFrame(() => el.replay.classList.add('on'))); }
@@ -352,7 +443,7 @@ export function createUI(h) {
       el.rDist.textContent = '0';
       el.rRows.classList.toggle('dense', r.rows.length > 7);
       el.rRows.scrollTop = 0;
-      el.rRows.innerHTML = r.rows.map((x, i) => `<div class="row ${x[3] === 'goal' ? 'goalrow' : ''}" style="animation-delay:${0.15 + i * 0.09}s"><span>${x[0]}</span><em>${x[1]}</em><b>${fmt(x[2])}</b></div>`).join('');
+      el.rRows.innerHTML = r.rows.map((x, i) => `<div class="row ${x[3] === 'goal' ? 'goalrow' : x[3] === 'unlock' ? 'unlockrow' : ''}" style="animation-delay:${0.15 + i * 0.09}s"><span>${x[3] === 'unlock' ? ICON.mtn : ''}${x[0]}</span><em>${x[1]}</em><b>${x[2] == null ? '' : fmt(x[2])}</b></div>`).join('');
       el.rMul.innerHTML = r.mults.map(m => `<span>${m}</span>`).join('');
       requestAnimationFrame(moreRows);
       el.rTotal.textContent = '$0';

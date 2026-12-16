@@ -68,6 +68,11 @@ const COL = {
   spark0: C('#fff6c8'), spark1: C('#ff8a1c'), nitro0: C('#d8ecff'), nitro1: C('#5a3cff'),
   haze0: C('#8fa4c4'), haze1: C('#c9cfd8'), skid: C('#2a211b'), white: C('#ffffff'),
   rfire0: C('#ffcf6e'), rfire1: C('#ff3a00'), trail0: C('#f4eee4'), trail1: C('#8e877c'),
+  snow0: C('#ffffff'), snow1: C('#dce6f2'),
+};
+const GROUND = { // dust kicked up and tyre marks left, per arena
+  desert: { dust0: '#d8b48a', dust1: '#e8d2b4', skid: '#2a211b' },
+  snow: { dust0: '#f6f9fd', dust1: '#dfe8f3', skid: '#7f92ad' },
 };
 const CONF = ['#ff4a1c', '#ffd23f', '#3fd0ff', '#7cff5a', '#ff5fa2', '#a873ff', '#ffffff'].map(h => new THREE.Color(h));
 export const GOLD = ['#ffd23f', '#ffb514', '#fff0a6', '#e89a00'].map(h => new THREE.Color(h)); // coins for the lucky horseshoe
@@ -198,6 +203,29 @@ export class FX {
   }
   splinters(pos, vel, n = 12) {
     for (let i = 0; i < n; i++) this.shard(pos, _v.set(vel.x * 0.5 + rs(6), vel.y * 0.3 + 2 + R() * 6, vel.z * 0.5 + rs(6)), R() < 0.5 ? 0xb87a40 : 0x8f5627, 0.08 + R() * 0.1, 4 + R() * 2, 3);
+  }
+
+  // the arena's ground: what the tyres throw up and the marks they leave
+  setGround(kind) {
+    const G = GROUND[kind] || GROUND.desert;
+    COL.dust0.set(G.dust0); COL.dust1.set(G.dust1); COL.skid.set(G.skid);
+  }
+  // a snowman hit hard: a burst of powder, lumps of snow, and its hat, carrot and scarf thrown clear
+  snowBurst(pos, vel, scarf) {
+    for (let i = 0; i < 14; i++) {
+      const a = R() * 6.28, sp = 2 + R() * 5;
+      this.p(0, pos.x + rs(0.4), pos.y + rs(0.6), pos.z + rs(0.4), vel.x * 0.3 + Math.cos(a) * sp, 1 + R() * 4, vel.z * 0.3 + Math.sin(a) * sp, 0.9 + R() * 1, 0.7 + R() * 0.4, 2 + R() * 1.4, COL.snow0, COL.snow1, 0.62, 1.8, 0.8);
+    }
+    for (let i = 0; i < 16; i++) this.shard(pos, _v.set(vel.x * 0.5 + rs(5), vel.y * 0.3 + 2 + R() * 6, vel.z * 0.5 + rs(5)), 0xf2f6fb, 0.1 + R() * 0.15, 2.5 + R() * 2);
+    this.shard(_s.copy(pos).setY(pos.y + 0.9), _v.set(vel.x * 0.4 + rs(3), 6 + R() * 4, vel.z * 0.4 + rs(3)), 0x1c1d22, 0.17, 4.5, 1.2);
+    this.shard(_s.copy(pos).setY(pos.y + 0.6), _v.set(vel.x * 0.5 + rs(4), 4 + R() * 4, vel.z * 0.5 + rs(4)), 0xff7a12, 0.05, 4.5, 4);
+    if (scarf != null) this.shard(_s.copy(pos).setY(pos.y + 0.4), _v.set(vel.x * 0.5 + rs(4), 3 + R() * 4, vel.z * 0.5 + rs(4)), scarf, 0.08, 4.5, 3);
+  }
+  // a present smashed open: scraps of paper in its colour, bits of gold ribbon and a pop of confetti
+  giftBurst(pos, vel, paper) {
+    for (let i = 0; i < 12; i++) this.shard(pos, _v.set(vel.x * 0.5 + rs(6), vel.y * 0.3 + 2 + R() * 6, vel.z * 0.5 + rs(6)), paper, 0.1 + R() * 0.1, 3 + R() * 2);
+    for (let i = 0; i < 6; i++) this.shard(pos, _v.set(vel.x * 0.4 + rs(5), 3 + R() * 6, vel.z * 0.4 + rs(5)), 0xffcf3f, 0.045, 3.5 + R() * 1.5, 4);
+    this.confetti(pos, 24, 0.7);
   }
 
   popup(text, pos, cls = '') {

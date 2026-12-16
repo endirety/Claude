@@ -1,11 +1,11 @@
 // Ramp Wreck: start-up, game states, camera, physics stepping, scoring and saving.
 import * as THREE from '../vendor/three.min.js';
 import RAPIER from '../vendor/rapier.mjs';
-import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY } from './data.js';
+import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen } from './data.js';
 import { setAniso } from './textures.js';
 import * as SND from './audio.js';
 import { createWorld, PIT, PIT_TOP } from './world.js';
-import { Props, pitDecor } from './props.js';
+import { Props, pitDecor, propAssets } from './props.js';
 import { Car } from './car.js';
 import { FX, GOLD } from './fx.js';
 import { createUI } from './ui.js';
@@ -29,8 +29,8 @@ const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator
 const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
-let S, ui, renderer, camera, W, props, fx, rings, replay, target, photo, shareInfo = null, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
-const _dbs = new THREE.Vector2();
+let S, ui, renderer, camera, W, props, decor, fx, rings, replay, target, photo, shareInfo = null, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
+const _dbs = new THREE.Vector2(), _col = new THREE.Color();
 // boost effects the replay plays back as they happened (hooked by the recorder)
 const bfx = { squash: k => { if (car) car.squash(k); } };
 let state = 'boot', busy = false, time = 0, timeScale = 1, slowT = 0, run = null, previewId = null, garageAngle = 0.6;
@@ -109,6 +109,22 @@ const H = {
     showGarageCar(previewId || S.car);
     return true;
   },
+  // the arena picker opens (and the NEW badge goes)
+  openArenas() {
+    if (busy || state !== 'garage') return false;
+    SND.play.click();
+    if (S.newArena) { S.newArena = false; writeSave(S); ui.render(S); }
+    return true;
+  },
+  // move to another arena, if it is open yet
+  arena(id) {
+    const a = arenaById(id);
+    if (busy || state !== 'garage' || a.id !== id) return false;
+    if (!arenaOpen(a, S.best)) { SND.play.deny(); return false; }
+    S.arena = id; writeSave(S);
+    switchArena(id);
+    return true;
+  },
   // the crash again, TV style
   async replay() {
     if (busy || state !== 'results' || !replay.ready()) return;
@@ -142,6 +158,35 @@ async function endReplay() {
   cam.snap = true;
   ui.fade(false);
   busy = false;
+}
+
+async function switchArena(id) {
+  busy = true;
+  SND.play.swoosh(); ui.render(S);
+  ui.fade(true); await sleep(260);
+  try {
+    applyArena(id);
+    if (post) renderer.setRenderTarget(post.target);
+    renderer.compile(W.scene, camera);
+  } catch (e) { console.error(e); }
+  finally { renderer.setRenderTarget(null); ui.fade(false); busy = false; }
+}
+// the arena's world, props, garage dressing, dust and music
+function applyArena(id) {
+  const a = arenaById(id);
+  W.setArena(a.id, a.ground);
+  props.dispose(); props = new Props(W.scene, a.id);
+  if (decor) {
+    W.pit.remove(decor);
+    const A = propAssets(), keepG = new Set(Object.values(A.geo)), keepM = new Set(Object.values(A.mat).flat().concat([W.xmas.bulb, W.xmas.star]));
+    decor.traverse(o => {
+      if (o.geometry && !keepG.has(o.geometry)) o.geometry.dispose();
+      for (const m of [].concat(o.material || [])) if (!keepM.has(m)) m.dispose();
+      if (o.isInstancedMesh) o.dispose();
+    });
+  }
+  decor = pitDecor(W.pit, a.id, W.xmas);
+  fx.setGround(a.id); SND.setBells(a.id === 'snow');
 }
 
 const paintOf = id => (S.paint && S.paint[id]) || 'stock';
@@ -181,7 +226,7 @@ async function startRun() {
   car = new Car(carSpec(S.car, paintOf(S.car)), W.scene);
   dressCar(car, boosts);
   W.scene.add(car.group);
-  car.startRails(W.track, S.up);
+  car.startRails(W.track, S.up); car.grip = arenaById(S.arena).grip;
   const plan = planRun(W.track, car, S.up, boosts.includes('rocket'));
   rings.build(plan.rings);
   { // the first run's target is where holding the nitro takes you; after that it moves, so the nitro has to be judged
@@ -282,7 +327,10 @@ function finishRun() {
   const total = Math.round(sub * carMult * spon * luck) + goalCash;
   const record = dist > S.best;
   const title = dmg >= 90 ? 'TOTALED!' : dmg >= 55 ? 'WRECKED!' : dmg >= 20 ? 'SMASHED!' : 'NICE JUMP!';
+  const before = S.best;
   S.cash += total; S.runs++; if (record) S.best = dist; if (S.hint > 0) S.hint--;
+  const opened = ARENAS.filter(a => a.unlock > 0 && before < a.unlock && S.best >= a.unlock); // a new arena to try
+  if (opened.length) { S.newArena = true; for (const a of opened) rows.push([`New arena: ${a.name}`, 'UNLOCKED', null, 'unlock']); }
   writeSave(S); placeBestFlag();
   const mults = [];
   if (carMult !== 1) mults.push(`${carById(S.car).name} ×${carMult}`);
@@ -335,6 +383,8 @@ function onPropHit(p, dv) {
   pop(`+$${p.spec.val}`, pos, '', 1.5);
   if (run.lucky) fx.confetti(pos, 8, 0.6, GOLD);
   if (p.type === 'crate') { SND.play.wood(); fx.splinters(pos, vel, 14); fx.dust(pos, 4, 0.7); props.remove(p, rw); }
+  else if (p.type === 'gift') { SND.play.gift(); fx.giftBurst(pos, vel, p.mesh.getColorAt(p.i, _col).getHex()); fx.dust(pos, 3, 0.6); props.remove(p, rw); }
+  else if (p.type === 'snowman') { SND.play.thud(Math.min(1, dv / 12)); p.burstT = 0.2; } // bursts in a moment, after bowling into the next one
   else if (p.type === 'boom') explode(p, pos);
   else if (p.type === 'junk') { SND.play.impact(0.55); fx.sparks(pos, 18, 8); fx.shatter(pos, vel, 14); }
   else if (p.type === 'pin') SND.play.pin(Math.min(1, dv / 10));
@@ -349,6 +399,20 @@ function onPinDown(p, n, m) {
   SND.play.strike(); ui.trick('STRIKE!', 'gold'); buzzT = 0; buzz([40, 30, 70]); W.stands.cheer(1);
   pop(`STRIKE! +$${PAY.strike}`, _v.set(t.x, t.y + 2.5, t.z), 'big', 4.5);
   fx.confetti(_v.set(t.x, t.y + 1.5, t.z), 90);
+}
+
+// snowmen burst a moment after a hard hit: long enough to knock into their neighbours first
+function updateSnowmen(dt) {
+  for (const p of props.pins) {
+    if (!(p.burstT > 0) || !p.alive || !p.body) continue;
+    p.burstT -= dt;
+    if (p.burstT > 0) continue;
+    const t = p.body.translation(), lv = p.body.linvel();
+    if (!p.down) { const [n, m] = props.knock(p); onPinDown(p, n, m); }
+    fx.snowBurst(_v.set(t.x, t.y, t.z), _w.set(lv.x, lv.y, lv.z), p.mesh.getColorAt(p.i, _col).getHex());
+    SND.play.poof(Math.min(1, Math.hypot(lv.x, lv.y, lv.z) / 10));
+    props.remove(p, rw);
+  }
 }
 
 // through a ring: cash, a kick of speed and a burst of light
@@ -626,7 +690,7 @@ function updateRun(dt) {
   handleEvents();
   car.sync(dt * timeScale);
   props.sync();
-  if (run.launched) props.pinCheck(onPinDown);
+  if (run.launched) { props.pinCheck(onPinDown); updateSnowmen(dt * timeScale); }
   if (car.rb) { // rings count only on the way out, before the first touch down
     const p = car.group.position;
     if (run.prevP) rings.check(run.prevP, p, r => { if (!car.touched) onRing(r); else r.hit = false; });
@@ -862,7 +926,7 @@ async function start(hot) {
     await Promise.race([Promise.all(['64px "Lilita One"', '700 16px Barlow', '800 16px Barlow', '600 16px Barlow'].map(f => document.fonts.load(f))), sleep(3500)]).catch(() => {});
     ui.loading(0.3, 'Starting the physics engine…');
     await RAPIER.init();
-    ui.loading(0.55, 'Building the desert…');
+    ui.loading(0.55, S.arena === 'snow' ? 'Building Frosty Peaks…' : 'Building the desert…');
     await sleep(30);
     const canvas = document.getElementById('cv');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -875,14 +939,15 @@ async function start(hot) {
     camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 6000);
     resize();
     addEventListener('resize', resize);
-    W = createWorld(renderer, { mobile });
+    W = createWorld(renderer, { mobile, arena: S.arena, friction: arenaById(S.arena).ground });
     W.buildTrack(S.up.ramp);
     if (S.time !== 'day') W.setTime(S.time);
     ui.loading(0.8, 'Placing the crates…');
     await sleep(20);
-    props = new Props(W.scene);
-    pitDecor(W.pit);
-    fx = new FX(W.scene, (z, x) => W.heightAt(z, x));
+    props = new Props(W.scene, S.arena);
+    decor = pitDecor(W.pit, S.arena, W.xmas);
+    fx = new FX(W.scene, (z, x) => W.heightAt(z, x)); fx.setGround(S.arena);
+    SND.setBells(S.arena === 'snow');
     rings = createRings(W.scene);
     target = createTarget(W.scene, (z, x) => W.heightAt(z, x)); target.setTime(S.time);
     photo = createPhoto();
@@ -942,6 +1007,7 @@ window.__rw = {
   get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
   arm(list) { S.armed = list.slice(); writeSave(S); ui.render(S); if (state === 'garage') showGarageCar(previewId || S.car); }, boost: id => H.boost(id),
+  arena: id => H.arena(id), get decor() { return decor; },
   cheer: k => W.stands.cheer(k), setTime: t => { W.setTime(t); target.setTime(t); }, get target() { return target; }, get photo() { return photo; }, share: () => H.share(), get shareInfo() { return shareInfo; },
   info: () => { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs.length, pr: renderer.getPixelRatio() }; },
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },

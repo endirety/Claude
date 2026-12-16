@@ -46,6 +46,39 @@ export const dirt = () => make(512, 512, (g, w, h) => {
   speckle(g, w, h, 3000, ['#8f633a', '#e0b888'], 0.6, 2, 0.5, 5);
 });
 
+// fresh snow: soft blue-grey shading, wind ripples and a scatter of glints
+export const snow = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#eef3f8'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 700, ['#dde6f0', '#f8fbff', '#d3deeb', '#e6edf5'], 8, 30, 0.35, 41);
+  const r = rng(42);
+  for (let i = 0; i < 26; i++) { // ripples the wind has drawn in the snow
+    const y0 = r() * h, a = 3 + r() * 6, f = 0.012 + r() * 0.02, ph = r() * 6, x0 = r() * w, len = 90 + r() * 200;
+    g.strokeStyle = `rgba(150,170,200,${0.08 + r() * 0.1})`; g.lineWidth = 1.5 + r() * 2.5; g.beginPath();
+    for (let x = 0; x <= len; x += 6) { const X = (x0 + x) % w, y = y0 + Math.sin(x * f + ph) * a; if (x === 0 || X < 6) g.moveTo(X, y); else g.lineTo(X, y); }
+    g.stroke();
+  }
+  speckle(g, w, h, 2600, ['#c5d2e2', '#ffffff', '#b8c7da'], 0.5, 1.8, 0.55, 43);
+});
+
+// packed snow on the landing field: smoothed by the groomer, with icy streaks down the middle
+export const snowpack = () => make(512, 512, (g, w, h) => {
+  g.fillStyle = '#dbe4ee'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 600, ['#e8eef5', '#cbd7e4', '#d2dde9'], 8, 30, 0.3, 44);
+  const r = rng(45);
+  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${150 + r() * 30},${175 + r() * 30},${205 + r() * 30},${0.05 + r() * 0.1})`; g.fillRect(r() * w, 0, 1 + r() * 3, h); }
+  for (const cx of [0.32, 0.68]) { g.fillStyle = 'rgba(120,150,185,.1)'; g.fillRect(cx * w - 22, 0, 44, h); }
+  speckle(g, w, h, 2400, ['#aebfd3', '#ffffff'], 0.5, 1.6, 0.5, 46);
+});
+
+// orange plastic snow fence: a diamond lattice with holes (drawn with alpha, for alphaTest)
+export const snowFence = () => make(256, 128, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = '#ff6a1c'; g.lineWidth = 9; g.lineCap = 'square';
+  for (let x = -h; x < w + h; x += 32) { g.beginPath(); g.moveTo(x, 10); g.lineTo(x + h - 20, h - 10); g.stroke(); g.beginPath(); g.moveTo(x, h - 10); g.lineTo(x + h - 20, 10); g.stroke(); }
+  g.fillStyle = '#ff6a1c'; g.fillRect(0, 4, w, 10); g.fillRect(0, h - 14, w, 10);
+  g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, 12, w, 2); g.fillRect(0, h - 6, w, 2);
+});
+
 export const deck = () => make(256, 512, (g, w, h) => {
   g.fillStyle = '#3b3d44'; g.fillRect(0, 0, w, h);
   speckle(g, w, h, 2500, ['#4a4c54', '#2e3035', '#55575e'], 0.6, 2.2, 0.6, 6);

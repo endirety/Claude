@@ -13,8 +13,8 @@ const win = (t, a, b, e) => smooth((t - a + e) / e) * (1 - smooth((t - b) / e));
 const STEP = 1 / 65; // game seconds between samples
 const MAX = 4000; // samples kept: about a minute
 const CW = 14; // numbers per car sample before the wheels: position, rotation, boost, engine sound, roof rocket
-const FX_NAMES = ['smoke', 'dust', 'fire', 'sparks', 'flame', 'trail', 'skid', 'explosion', 'confetti', 'shard', 'shatter', 'splinters', 'shake', 'rocketTrail'];
-const SND_NAMES = ['impact', 'glass', 'boom', 'wood', 'thud', 'part', 'swoosh', 'ring', 'pin', 'strike', 'cheer', 'target', 'rocket', 'kaboom', 'boing'];
+const FX_NAMES = ['smoke', 'dust', 'fire', 'sparks', 'flame', 'trail', 'skid', 'explosion', 'confetti', 'shard', 'shatter', 'splinters', 'shake', 'rocketTrail', 'snowBurst', 'giftBurst'];
+const SND_NAMES = ['impact', 'glass', 'boom', 'wood', 'thud', 'part', 'swoosh', 'ring', 'pin', 'strike', 'cheer', 'target', 'rocket', 'kaboom', 'boing', 'poof', 'gift'];
 const HIDE = new THREE.Matrix4().compose(new THREE.Vector3(0, -50, 0), new THREE.Quaternion(), new THREE.Vector3(0, 0, 0));
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();

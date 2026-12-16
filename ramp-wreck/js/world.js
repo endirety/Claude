@@ -173,10 +173,22 @@ const TIME = {
     hemiSky: '#5068a8', hemiGnd: '#2a2420', hemiI: 0.62, fog: '#0b1426', fogNear: 170, fogFar: 1800, env: 0.32, exp: 1.2, lamps: 1, boards: 0.9 },
 };
 
+// the same three times of day up in the snow: crisp blue noon, pink alpenglow, a moonlit night; flake: falling snow colour and opacity
+const TIME_SNOW = {
+  day: { sun: [0.42, 0.55, -0.72], sunCol: '#fff6ea', sunI: 2.6, top: '#2c6bd6', mid: '#86bdf0', hor: '#e9f2fb', gnd: '#dfe8f2', disk: '#fff8ea', halo: 1, cloud: [0.98, 0.99, 1], stars: 0,
+    hemiSky: '#dcebff', hemiGnd: '#b7c6d8', hemiI: 1.0, fog: '#e2ecf6', fogNear: 300, fogFar: 3000, env: 0.62, exp: 0.9, lamps: 0, boards: 0, flake: [1, 1, 1], flakeA: 0.85 },
+  dusk: { sun: [0.5, 0.14, 0.85], sunCol: '#ffb28c', sunI: 3.0, top: '#2a2d76', mid: '#c76f9c', hor: '#ffbf9c', gnd: '#d9aab0', disk: '#ffd2a8', halo: 1.3, cloud: [0.96, 0.56, 0.62], stars: 0,
+    hemiSky: '#f0b7cc', hemiGnd: '#6c5c7c', hemiI: 0.62, fog: '#d79aac', fogNear: 400, fogFar: 3400, env: 0.5, exp: 0.95, lamps: 0.45, boards: 0.25, flake: [1, 0.9, 0.9], flakeA: 0.8 },
+  night: { sun: [0.5, 0.62, -0.6], sunCol: '#b8ccff', sunI: 1.7, top: '#020813', mid: '#0a1a3c', hor: '#284572', gnd: '#18243c', disk: '#e8f0ff', halo: 0.35, cloud: [0.03, 0.04, 0.07], stars: 1,
+    hemiSky: '#5a7bc4', hemiGnd: '#33415c', hemiI: 0.72, fog: '#0e1b36', fogNear: 170, fogFar: 1800, env: 0.34, exp: 1.12, lamps: 1, boards: 0.9, flake: [0.7, 0.78, 0.95], flakeA: 0.85 },
+};
+const TIMESETS = { desert: TIME, snow: TIME_SNOW };
+
 export function createWorld(renderer, opt = {}) {
   const mobile = !!opt.mobile;
   const scene = new THREE.Scene();
-  const tex = { sand: TX.sand(), dirt: TX.dirt(), deck: TX.deck(), ply: TX.plywood(), hazard: TX.hazard() };
+  const tex = { deck: TX.deck(), ply: TX.plywood(), hazard: TX.hazard() };
+  const atex = {}, arenaTex = (k, make) => atex[k] || (atex[k] = make()); // ground textures, made on first use
 
   // sky dome, and an environment map made from it for reflections
   const skyMat = skyMaterial();
@@ -203,28 +215,8 @@ export function createWorld(renderer, opt = {}) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
-  // ---------- desert floor: flat where we play, dunes further out ----------
-  {
-    const geo = new THREE.PlaneGeometry(7000, 7000, 160, 160);
-    geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 500);
-    const p = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(p.count * 3), r = rng(5);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i);
-      const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
-      const f = Math.min(1, Math.hypot(dx, dz) / 600), f2 = f * f * (3 - 2 * f);
-      const dune = 26 + 18 * Math.sin(x * 0.0052 + 1.7) * Math.cos(z * 0.0047) + 10 * Math.sin(x * 0.012 - z * 0.009) + 6 * Math.sin(z * 0.023 + x * 0.004);
-      p.setY(i, f2 * Math.max(0, dune));
-      const v = 0.93 + 0.08 * Math.sin(x * 0.019 + Math.sin(z * 0.011) * 2.3) * Math.cos(z * 0.016 + x * 0.004) + (r() - 0.5) * 0.05 + f2 * 0.04;
-      col[i * 3] = v; col[i * 3 + 1] = v * 0.985; col[i * 3 + 2] = v * 0.955;
-      uv.setXY(i, x / 9, z / 9);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex.sand, vertexColors: true, roughness: 0.97, envMapIntensity: 0.5 }));
-    ground.receiveShadow = true; scene.add(ground);
-  }
-
-  // ---------- landing field: dirt strip, distance lines, numbers and signs ----------
+  // ---------- landing field: the strip (dirt, or packed snow), distance lines, numbers and signs ----------
+  let strip = null; const fieldMats = {};
   {
     const c = document.createElement('canvas'); c.width = 64; c.height = 4;
     const g = c.getContext('2d'), grd = g.createLinearGradient(0, 0, 64, 0);
@@ -235,21 +227,21 @@ export function createWorld(renderer, opt = {}) {
     const geo = new THREE.PlaneGeometry(Wd, L, 1, 60); geo.rotateX(-Math.PI / 2); geo.translate(0, 0.012, L / 2 - 14);
     const uv = geo.attributes.uv, p = geo.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + Wd / 2) / Wd, p.getZ(i) / Wd);
-    const strip = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex.dirt, alphaMap: alpha, transparent: true, depthWrite: false, roughness: 1, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    strip = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ alphaMap: alpha, transparent: true, depthWrite: false, roughness: 1, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     strip.receiveShadow = true; strip.renderOrder = -2; scene.add(strip);
 
     const lineGeo = new THREE.PlaneGeometry(17, 0.32); lineGeo.rotateX(-Math.PI / 2);
     const lines = new THREE.InstancedMesh(lineGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 46);
     const m = new THREE.Matrix4();
     for (let i = 0; i < 46; i++) { m.makeTranslation(0, 0.02, 25 * (i + 1)); lines.setMatrixAt(i, m); }
-    lines.receiveShadow = true; lines.renderOrder = -1; scene.add(lines);
+    lines.receiveShadow = true; lines.renderOrder = -1; scene.add(lines); fieldMats.line = lines.material;
 
     const nums = []; for (let d = 50; d <= 1100; d += 50) nums.push(String(d));
     const numTex = atlas(nums, (g2, t) => { g2.font = '100px "Lilita One", Impact, sans-serif'; g2.fillStyle = 'rgba(255,255,255,.9)'; g2.fillText(t, 128, 70); });
     const nb = new Builder();
     nums.forEach((t, i) => { for (const sx of [-1, 1]) labelQuad(nb, sx * 8.2, 0.025, (i + 1) * 50 - 2.4, 2.4, 1.2, i, true); });
     const numMesh = new THREE.Mesh(nb.geo(), new THREE.MeshStandardMaterial({ map: numTex, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-    numMesh.receiveShadow = true; numMesh.renderOrder = -1; scene.add(numMesh);
+    numMesh.receiveShadow = true; numMesh.renderOrder = -1; scene.add(numMesh); fieldMats.num = numMesh.material;
 
     const signs = []; for (let d = 100; d <= 1100; d += 100) signs.push(`${d} m`);
     const signTex = atlas(signs, (g2, t) => {
@@ -273,9 +265,45 @@ export function createWorld(renderer, opt = {}) {
   // ---------- grandstands full of spectators along the landing strip ----------
   const stands = createStands(scene);
 
-  // ---------- scenery: mesas on the horizon, rocks, cacti and shrubs ----------
-  {
-    const r = rng(21), mesas = [];
+  // ---------- the arena: ground, scenery and the surface of the strip (all rebuilt when the arena changes) ----------
+  const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
+  const placer = (grp, r) => (mesh, n, sMin, sMax, spread, sink, colors, minX = 19) => {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      let x, z;
+      do { x = (r() - 0.5) * 2 * spread; z = -600 + r() * 2100; } while (!free(x, z) || Math.abs(x) < minX);
+      const s = sMin + r() * (sMax - sMin);
+      q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3));
+      m.compose(new THREE.Vector3(x, -sink * s, z), q, new THREE.Vector3(s * (0.8 + r() * 0.4), s * (0.7 + r() * 0.5), s * (0.8 + r() * 0.4)));
+      mesh.setMatrixAt(i, m);
+      if (colors) mesh.setColorAt(i, c.set(colors[Math.floor(r() * colors.length)]));
+    }
+    mesh.receiveShadow = true; grp.add(mesh);
+  };
+
+  function desert(grp) {
+    { // the desert floor: flat where we play, dunes further out
+      const geo = new THREE.PlaneGeometry(7000, 7000, 160, 160);
+      geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 500);
+      const p = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(p.count * 3), r = rng(5);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i);
+        const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
+        const f = Math.min(1, Math.hypot(dx, dz) / 600), f2 = f * f * (3 - 2 * f);
+        const dune = 26 + 18 * Math.sin(x * 0.0052 + 1.7) * Math.cos(z * 0.0047) + 10 * Math.sin(x * 0.012 - z * 0.009) + 6 * Math.sin(z * 0.023 + x * 0.004);
+        p.setY(i, f2 * Math.max(0, dune));
+        const v = 0.93 + 0.08 * Math.sin(x * 0.019 + Math.sin(z * 0.011) * 2.3) * Math.cos(z * 0.016 + x * 0.004) + (r() - 0.5) * 0.05 + f2 * 0.04;
+        col[i * 3] = v; col[i * 3 + 1] = v * 0.985; col[i * 3 + 2] = v * 0.955;
+        uv.setXY(i, x / 9, z / 9);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: arenaTex('sand', TX.sand), vertexColors: true, roughness: 0.97, envMapIntensity: 0.5 }));
+      ground.receiveShadow = true; grp.add(ground);
+    }
+
+    // mesas on the horizon, rocks, cacti and shrubs
+    const r = rng(21), mesas = [], place = placer(grp, r);
     const strata = ['#b4532d', '#c96d3c', '#dc8d55', '#a5462a', '#e3a46c', '#bf6236'].map(h => new THREE.Color(h));
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2 + r() * 0.3, dist = 1000 + r() * 900;
@@ -293,22 +321,8 @@ export function createWorld(renderer, opt = {}) {
       g.translate(x, h / 2 - 6, z);
       mesas.push(g);
     }
-    scene.add(new THREE.Mesh(merge(mesas), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, envMapIntensity: 0.4 })));
+    grp.add(new THREE.Mesh(merge(mesas), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, envMapIntensity: 0.4 })));
 
-    const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
-    const place = (mesh, n, sMin, sMax, spread, sink, colors) => {
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
-      for (let i = 0; i < n; i++) {
-        let x, z;
-        do { x = (r() - 0.5) * 2 * spread; z = -600 + r() * 2100; } while (!free(x, z));
-        const s = sMin + r() * (sMax - sMin);
-        q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3));
-        m.compose(new THREE.Vector3(x, -sink * s, z), q, new THREE.Vector3(s * (0.8 + r() * 0.4), s * (0.7 + r() * 0.5), s * (0.8 + r() * 0.4)));
-        mesh.setMatrixAt(i, m);
-        if (colors) mesh.setColorAt(i, c.set(colors[Math.floor(r() * colors.length)]));
-      }
-      mesh.receiveShadow = true; scene.add(mesh);
-    };
     const rocks = new THREE.InstancedMesh(jitter(new THREE.IcosahedronGeometry(1, 1), 0.55, 3), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 220);
     place(rocks, 220, 0.35, 3.2, 520, 0.35, ['#9c7656', '#8a6a50', '#b08560', '#7d6150']);
     rocks.castShadow = true;
@@ -328,6 +342,165 @@ export function createWorld(renderer, opt = {}) {
     const shrubs = new THREE.InstancedMesh(shrubGeo, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 280);
     place(shrubs, 280, 0.3, 0.95, 380, 0.15, ['#8d8a4c', '#7b7a44', '#a09a5a', '#6f7a3e']);
   }
+
+  // a snowy pine: four tiers of branches, each with snow lying on top
+  function pineGeo() {
+    const parts = [tint(new THREE.CylinderGeometry(0.14, 0.22, 1.3, 6, 1, true).translate(0, 0.65, 0), 0x5b3e2c)];
+    for (const [rad, hh, y] of [[1.5, 2, 0.9], [1.2, 1.8, 2.0], [0.9, 1.6, 3.05], [0.56, 1.35, 4.0]]) {
+      parts.push(tint(new THREE.ConeGeometry(rad, hh, 9, 1, true).translate(0, y + hh / 2, 0), 0x2c5a3b));
+      parts.push(tint(new THREE.ConeGeometry(rad * 0.84, hh * 0.56, 9, 1, true).translate(0, y + hh * 0.72, 0), 0xf3f7fb));
+    }
+    return merge(parts);
+  }
+
+  function snowy(grp) {
+    const r = rng(31), place = placer(grp, r);
+    // snowfields: flat where we play, rolling hills further out that climb into the mountains
+    {
+      const geo = new THREE.PlaneGeometry(7000, 7000, 160, 160);
+      geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 500);
+      const p = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i);
+        const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
+        const f = Math.min(1, Math.hypot(dx, dz) / 650), f2 = f * f * (3 - 2 * f);
+        const hill = 34 + 26 * Math.sin(x * 0.0041 + 0.6) * Math.cos(z * 0.0037 + 1.1) + 14 * Math.sin(x * 0.0105 + z * 0.0071) + 5 * Math.sin(z * 0.021 - x * 0.006);
+        p.setY(i, f2 * Math.max(0, hill) * (1 + f2 * 0.6));
+        const v = 0.9 + 0.06 * Math.sin(x * 0.017 + Math.sin(z * 0.013) * 2.1) * Math.cos(z * 0.015 - x * 0.005) + (r() - 0.5) * 0.04 - f2 * 0.03;
+        col[i * 3] = v * 0.955; col[i * 3 + 1] = v * 0.975; col[i * 3 + 2] = v;
+        uv.setXY(i, x / 8, z / 8);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: arenaTex('snow', TX.snow), vertexColors: true, roughness: 0.78, envMapIntensity: 0.75 }));
+      ground.receiveShadow = true; grp.add(ground);
+    }
+    // jagged peaks all round: snow above a ragged snowline and on the gentler faces, bare rock below
+    {
+      const peaks = [], C = h => new THREE.Color(h);
+      const snowA = C('#f4f8fc'), snowB = C('#dce6f2'), rock = ['#5c6777', '#6e7a8b', '#4a5463', '#7d8797'].map(C);
+      for (let i = 0; i < 17; i++) {
+        const ang = (i / 17) * Math.PI * 2 + r() * 0.3, dist = 1150 + r() * 850;
+        const x = Math.cos(ang) * dist, z = 450 + Math.sin(ang) * dist * 1.1;
+        const rad = 210 + r() * 230, h = 240 + r() * 360, line = 0.36 + r() * 0.2;
+        const g = jitter(new THREE.ConeGeometry(rad, h, 8 + (i % 5), 7), rad * 0.22, 300 + i);
+        const p = g.attributes.position, nr = g.attributes.normal, col = new Float32Array(p.count * 3);
+        for (let t = 0; t < p.count; t += 3) {
+          const cy = (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3 / h + 0.5, ny = nr.getY(t);
+          const wave = 0.08 * Math.sin((p.getX(t) + p.getZ(t)) * 0.025 + i * 1.7);
+          const c = cy > line + wave || (ny > 0.72 && cy > 0.1) ? (ny > 0.5 ? snowA : snowB) : rock[Math.floor(r() * rock.length)];
+          for (let k = 0; k < 3; k++) { col[(t + k) * 3] = c.r; col[(t + k) * 3 + 1] = c.g; col[(t + k) * 3 + 2] = c.b; }
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.translate(x, h / 2 - 12, z);
+        peaks.push(g);
+      }
+      grp.add(new THREE.Mesh(merge(peaks), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, envMapIntensity: 0.5 })));
+    }
+    // groves of pines, kept back from the strip so the cameras see past them
+    {
+      const N = 460, pines = new THREE.InstancedMesh(pineGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), N);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), sc = new THREE.Vector3(), at = new THREE.Vector3();
+      const groves = []; for (let i = 0; i < 46; i++) { const side = i % 2 ? 1 : -1; groves.push([side * (38 + r() * 520), -560 + r() * 2000, 10 + r() * 26]); }
+      for (let i = 0; i < N; i++) {
+        let x, z, tries = 0;
+        do { const [gx, gz, gr] = groves[i % groves.length], a = r() * 6.28, d = Math.sqrt(r()) * gr; x = gx + Math.cos(a) * d; z = gz + Math.sin(a) * d; } while ((!free(x, z) || Math.abs(x) < 32) && ++tries < 20);
+        const s = 0.9 + r() * 1.3;
+        m.compose(at.set(x, -0.05, z), q.setFromEuler(e.set(0, r() * 6.3, 0)), sc.set(s, s * (0.9 + r() * 0.3), s));
+        pines.setMatrixAt(i, m); pines.setColorAt(i, c.set(['#ffffff', '#eef4ee', '#dfe9df', '#f3f3ea'][Math.floor(r() * 4)]));
+      }
+      pines.receiveShadow = true; grp.add(pines);
+    }
+    // orange snow fences along the field (and on the left between the stands)
+    {
+      const planes = [], posts = [];
+      const run = (x, z0, z1) => {
+        const L = z1 - z0, g = new THREE.PlaneGeometry(L, 1.1).rotateY(Math.PI / 2).translate(x, 0.62, (z0 + z1) / 2), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 2.2);
+        planes.push(g); for (let z = z0; z <= z1 + 0.01; z += 3) posts.push([x, z]);
+      };
+      run(24, -12, 1000);
+      for (const [z0, z1] of [[-12, 12], [82, 140], [203, 320], [375, 1000]]) run(-24, z0, z1);
+      const fence = new THREE.Mesh(merge(planes), new THREE.MeshStandardMaterial({ map: arenaTex('fence', TX.snowFence), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65 }));
+      fence.receiveShadow = true; grp.add(fence);
+      const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 1.35, 6).translate(0, 0.67, 0), new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.8 }), posts.length), mm = new THREE.Matrix4();
+      posts.forEach(([x, z], i) => pm.setMatrixAt(i, mm.makeTranslation(x, 0, z)));
+      grp.add(pm);
+    }
+    // rocks with snow lying on top
+    {
+      const g = jitter(new THREE.IcosahedronGeometry(1, 1), 0.55, 3), nr = g.attributes.normal, col = new Float32Array(nr.count * 3);
+      for (let t = 0; t < nr.count; t += 3) {
+        const c = nr.getY(t) > 0.42 ? [0.95, 0.97, 1] : [0.42, 0.46, 0.52];
+        for (let k = 0; k < 3; k++) col.set(c, (t + k) * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const rocks = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), 180);
+      place(rocks, 180, 0.4, 3, 520, 0.35, ['#ffffff', '#e9edf2', '#d9dfe7']);
+      rocks.castShadow = true;
+    }
+    // soft drifts of snow
+    const driftGeo = jitter(new THREE.IcosahedronGeometry(1, 1), 0.3, 11); driftGeo.scale(1.6, 0.34, 1.2); driftGeo.computeVertexNormals();
+    const drifts = new THREE.InstancedMesh(driftGeo, new THREE.MeshStandardMaterial({ color: 0xf1f5fa, roughness: 0.8, envMapIntensity: 0.7 }), 240);
+    place(drifts, 240, 0.6, 2.4, 420, 0.12, ['#ffffff', '#eef3f9', '#e3eaf3']);
+  }
+
+  let arenaGroup = null;
+  function buildArena(id) {
+    if (arenaGroup) {
+      scene.remove(arenaGroup);
+      arenaGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    }
+    arenaGroup = new THREE.Group(); scene.add(arenaGroup);
+    if (id === 'snow') snowy(arenaGroup); else desert(arenaGroup);
+    const sm = strip.material;
+    sm.map = id === 'snow' ? arenaTex('pack', TX.snowpack) : arenaTex('dirt', TX.dirt);
+    sm.roughness = id === 'snow' ? 0.38 : 1; sm.envMapIntensity = id === 'snow' ? 1 : 0.5; sm.needsUpdate = true;
+    // white paint vanishes on snow: blue lines and red numbers there, like an ice rink
+    fieldMats.line.color.set(id === 'snow' ? '#2a66d9' : '#ffffff'); fieldMats.line.opacity = id === 'snow' ? 0.8 : 0.72;
+    fieldMats.num.color.set(id === 'snow' ? '#d8283a' : '#ffffff');
+    snowfall.visible = id === 'snow';
+  }
+
+  // ---------- falling snow: a box of flakes that follows the camera and wraps round it (all in the shader) ----------
+  const snowfall = (() => {
+    const n = mobile ? 2300 : 3400, B = new THREE.Vector3(40, 24, 40), rr = rng(78);
+    const pos = new Float32Array(n * 3), rnd = new Float32Array(n);
+    for (let i = 0; i < n; i++) { pos[i * 3] = rr() * B.x; pos[i * 3 + 1] = rr() * B.y; pos[i * 3 + 2] = rr() * B.z; rnd[i] = rr(); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aR', new THREE.BufferAttribute(rnd, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: B }, uPx: { value: 900 }, uCol: { value: new THREE.Color(1, 1, 1) }, uOp: { value: 0.9 } },
+      vertexShader: /* glsl */`
+        attribute float aR; uniform float uTime, uPx; uniform vec3 uCam, uBox; varying float vA;
+        void main() {
+          vec3 p = position;
+          p.y -= uTime * (1.15 + aR * 0.9);
+          p.x += uTime * 0.8 + sin(uTime * (0.7 + aR) + aR * 40.0) * 0.55;
+          p.z += cos(uTime * (0.5 + aR * 0.6) + aR * 23.0) * 0.45;
+          vec3 o = uCam - uBox * 0.5;
+          p = mod(p - o, uBox) + o;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float d = -mv.z;
+          gl_PointSize = clamp(uPx * (0.045 + aR * 0.05) / max(d, 0.1), 1.5, 30.0);
+          vA = smoothstep(0.4, 1.6, d) * (1.0 - smoothstep(uBox.x * 0.32, uBox.x * 0.5, length(p - uCam)));
+        }`,
+      fragmentShader: /* glsl */`
+        uniform vec3 uCol; uniform float uOp; varying float vA;
+        void main() {
+          float a = smoothstep(0.5, 0.12, length(gl_PointCoord - 0.5)) * vA * uOp;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(uCol, a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, depthWrite: false,
+    });
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 7; pts.visible = false;
+    scene.add(pts);
+    return pts;
+  })();
 
   // ---------- pit area for the garage: concrete pad and a turntable ----------
   const pit = new THREE.Group(); pit.position.copy(PIT); scene.add(pit);
@@ -360,6 +533,9 @@ export function createWorld(renderer, opt = {}) {
     flag: new THREE.MeshStandardMaterial({ color: 0xff3b1f, roughness: 0.8, side: THREE.DoubleSide }),
   };
   let trackGroup = null;
+  const BULBS = ['#ff3b30', '#ffd60a', '#30d158', '#ff9f0a', '#0a84ff', '#ff4fa3'];
+  const bulbGeo = new THREE.SphereGeometry(0.075, 8, 6), bulbMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const starMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 0.7, metalness: 0.5, roughness: 0.3 }); // the star on the garage tree
 
   function buildTrack(level) {
     const P = makeProfile(level);
@@ -430,6 +606,15 @@ export function createWorld(renderer, opt = {}) {
       posts.forEach((q, i) => { for (const sx of [0, 1]) { m.makeTranslation((sx ? 1 : -1) * (DECK + 0.08), q.y + 0.39, q.z); im.setMatrixAt(i * 2 + sx, m); } });
       im.castShadow = true; grp.add(im);
     }
+    if (W.arena === 'snow') { // strings of coloured bulbs hanging along both rails
+      const bulbs = []; for (let s = 1.2; s < P.len - 0.6; s += 0.62) bulbs.push([P.at(s), s]);
+      const im = new THREE.InstancedMesh(bulbGeo, bulbMat, bulbs.length * 2), m = new THREE.Matrix4(), c = new THREE.Color();
+      bulbs.forEach(([q, s], i) => {
+        const sag = 0.13 * Math.sin(Math.PI * (((s - 1) % 2.5) / 2.5)); // swags between the posts
+        for (const sx of [0, 1]) { m.makeTranslation((sx ? 1 : -1) * (DECK + 0.075), q.y + 0.8 - sag, q.z); im.setMatrixAt(i * 2 + sx, m); im.setColorAt(i * 2 + sx, c.set(BULBS[(i + sx * 2) % BULBS.length])); }
+      });
+      grp.add(im);
+    }
     { // start gate with the banner
       const q = P.at(P.carStartS + 2.6), y0 = q.y;
       for (const sx of [-1, 1]) { const post = add(new THREE.BoxGeometry(0.4, 6.9, 0.4), mats.post); post.position.set(sx * 4.8, y0 + 3.45, q.z); }
@@ -482,7 +667,7 @@ export function createWorld(renderer, opt = {}) {
   function addStatic(rw, R) {
     const body = rw.createRigidBody(R.RigidBodyDesc.fixed());
     const all = groups(GR.GROUND, 0xffff);
-    rw.createCollider(R.ColliderDesc.cuboid(3000, 2, 3000).setTranslation(0, -2, 500).setFriction(0.85).setRestitution(0.05).setCollisionGroups(all), body);
+    rw.createCollider(R.ColliderDesc.cuboid(3000, 2, 3000).setTranslation(0, -2, 500).setFriction(W.groundFriction).setRestitution(0.05).setCollisionGroups(all), body);
     const P = W.track;
     let deck = null;
     try { deck = R.ColliderDesc.trimesh(P.colDeck[0], P.colDeck[1], R.TriMeshFlags.FIX_INTERNAL_EDGES); } catch (e) { deck = null; }
@@ -492,8 +677,15 @@ export function createWorld(renderer, opt = {}) {
   }
 
   const W = {
-    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES,
-    buildTrack, addStatic,
+    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES, snowfall,
+    buildTrack, addStatic, arena: 'desert', groundFriction: 0.85, xmas: { bulb: bulbMat, star: starMat },
+    // move to another arena: its ground and scenery, the ramp's dressing, its sky for the time of day
+    setArena(id, friction = 0.85) {
+      W.arena = TIMESETS[id] ? id : 'desert'; W.groundFriction = friction;
+      buildArena(W.arena);
+      if (W.track) buildTrack(W.track.level);
+      W.setTime(W.time || 'day');
+    },
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
     update(dt, focus, cam) {
       stands.update(dt);
@@ -501,10 +693,15 @@ export function createWorld(renderer, opt = {}) {
       skyMat.uniforms.uTime.value += dt;
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);
       sun.target.position.copy(focus); sun.target.updateMatrixWorld();
+      if (snowfall.visible) {
+        const u = snowfall.material.uniforms;
+        u.uTime.value += dt; u.uCam.value.copy(cam.position);
+        u.uPx.value = renderer.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360));
+      }
     },
     time: null,
     setTime(name) {
-      const T = TIME[name] || TIME.day;
+      const set = TIMESETS[W.arena] || TIME, T = set[name] || set.day;
       SUN_DIR.set(T.sun[0], T.sun[1], T.sun[2]).normalize();
       sun.color.set(T.sunCol); sun.intensity = T.sunI;
       const u = skyMat.uniforms;
@@ -517,10 +714,14 @@ export function createWorld(renderer, opt = {}) {
       lampMat.emissiveIntensity = T.lamps * 7; lampMat.color.set(T.lamps > 0.5 ? 0xfffbe8 : 0xd8d8d0);
       haloMat.opacity = T.lamps * 0.42;
       stands.setBoards(T.boards);
+      bulbMat.color.setScalar(T.lamps > 0.5 ? 2.4 : T.lamps > 0 ? 1.5 : 1); starMat.emissiveIntensity = T.lamps > 0.5 ? 3.2 : T.lamps > 0 ? 1.6 : 0.7;
+      if (T.flake) { const u = snowfall.material.uniforms; u.uCol.value.setRGB(T.flake[0], T.flake[1], T.flake[2]); u.uOp.value = T.flakeA; }
       bakeEnv();
       W.time = TIME[name] ? name : 'day';
     },
   };
+  W.arena = TIMESETS[opt.arena] ? opt.arena : 'desert'; W.groundFriction = opt.friction || 0.85;
+  buildArena(W.arena);
   W.setTime('day');
   return W;
 }

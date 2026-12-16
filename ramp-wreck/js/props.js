@@ -7,9 +7,11 @@ import { GR, groups } from './world.js';
 import { junkCarGeo, paintShader } from './car.js';
 
 // where everything stands: clusters that get further apart down the field
-export function propLayout() {
-  const r = rng(77), out = [];
-  const add = (type, x, y, z, ry = 0, set = -1) => out.push({ type, x, y, z, ry, set });
+// in the snow, crates are wrapped presents and the bowling pins are snowmen
+const SWAP = { snow: { crate: 'gift', pin: 'snowman' } };
+export function propLayout(arena = 'desert') {
+  const r = rng(77), out = [], sw = SWAP[arena] || {};
+  const add = (type, x, y, z, ry = 0, set = -1) => out.push({ type: sw[type] || type, x, y: type === 'pin' && sw.pin ? y - 0.02 : y, z, ry, set });
   const kinds = ['crates', 'barrels', 'junk', 'boom', 'pins', 'wall', 'cones', 'junk2', 'barrels', 'boom', 'crates', 'tires'];
   let sets = 0;
   for (let k = 0; ; k++) {
@@ -68,13 +70,67 @@ function pinGeo() {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
 }
+// parts that keep their own colour on an instanced prop (the instance colour tints the rest)
+function own(geo, on = 1) { const g = geo.index ? geo.toNonIndexed() : geo; g.setAttribute('aOwn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(on), 1)); return g; }
+// merge() keeps positions, normals, uvs and colours; this carries the aOwn flags across too
+function mergeOwn(list) {
+  const geos = list.map(g => g.index ? g.toNonIndexed() : g), out = merge(geos), own = [];
+  for (const g of geos) { const a = g.attributes.aOwn, n = g.attributes.position.count; for (let i = 0; i < n; i++) own.push(a ? a.getX(i) : 0); }
+  out.setAttribute('aOwn', new THREE.BufferAttribute(new Float32Array(own), 1));
+  return out;
+}
+function ownColour(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOwn;')
+      .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix(instanceColor.rgb, vec3(1.0), aOwn);'));
+  };
+  mat.customProgramCacheKey = () => 'own';
+  return mat;
+}
+// a present: wrapping paper (tinted per gift) with a gold ribbon both ways round and a bow on top
+function giftGeo() {
+  const box = own(new THREE.BoxGeometry(0.9, 0.9, 0.9), 0), rib = [];
+  rib.push(new THREE.BoxGeometry(0.916, 0.916, 0.16), new THREE.BoxGeometry(0.16, 0.916, 0.916));
+  for (const a of [-1, 1]) rib.push(new THREE.TorusGeometry(0.12, 0.035, 6, 14).rotateY(Math.PI / 2).rotateZ(a * 0.75).translate(a * 0.1, 0.52, 0));
+  rib.push(new THREE.SphereGeometry(0.06, 8, 6).translate(0, 0.47, 0));
+  const ribbon = rib.map(g => { const t = tint(g, 0xffcf3f); const uv = new Float32Array(t.attributes.position.count * 2).fill(0.02); t.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return own(t); });
+  return mergeOwn([tint(box, 0xffffff), ...ribbon]);
+}
+// a snowman, centred on its middle like the physics body: three balls of snow, coal eyes and buttons,
+// a carrot nose and stick arms, a black hat, and a scarf that takes the instance colour; it faces the ramp (-z)
+function snowmanGeo() {
+  const W = 0xf6f9fc, COAL = 0x1c1d22, P = [];
+  P.push(own(tint(new THREE.SphereGeometry(0.46, 16, 12).translate(0, -0.47, 0), W)));
+  P.push(own(tint(new THREE.SphereGeometry(0.34, 14, 10).translate(0, 0.14, 0), W)));
+  P.push(own(tint(new THREE.SphereGeometry(0.25, 14, 10).translate(0, 0.6, 0), W)));
+  P.push(own(tint(new THREE.CylinderGeometry(0.15, 0.16, 0.26, 12).translate(0, 0.9, 0), COAL)));
+  P.push(own(tint(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 14).translate(0, 0.78, 0), COAL)));
+  P.push(own(tint(new THREE.CylinderGeometry(0.162, 0.162, 0.05, 12).translate(0, 0.815, 0), 0xc4232d)));
+  P.push(own(tint(new THREE.ConeGeometry(0.045, 0.22, 8).rotateX(-Math.PI / 2).translate(0, 0.6, -0.33), 0xff7a12)));
+  for (const x of [-0.085, 0.085]) P.push(own(tint(new THREE.SphereGeometry(0.03, 6, 4).translate(x, 0.67, -0.225), COAL)));
+  for (const [y, z] of [[0.26, -0.31], [0.12, -0.34], [-0.02, -0.33]]) P.push(own(tint(new THREE.SphereGeometry(0.035, 6, 4).translate(0, y, z), COAL)));
+  for (const a of [-1, 1]) P.push(own(tint(new THREE.CylinderGeometry(0.022, 0.03, 0.62, 5).rotateZ(a * 1.05).translate(a * 0.55, 0.32, 0), 0x5a3a22)));
+  P.push(own(tint(new THREE.TorusGeometry(0.235, 0.065, 8, 20).rotateX(Math.PI / 2).translate(0, 0.4, 0), 0xffffff), 0));
+  P.push(own(tint(new THREE.BoxGeometry(0.12, 0.34, 0.06).rotateZ(0.15).translate(0.13, 0.25, -0.22), 0xffffff), 0)); // scarf tail
+  return mergeOwn(P);
+}
+// gift wrap: white paper with soft diagonal stripes, so the instance colour shows through as two shades
+let wrapTex = null;
+const wrap = () => wrapTex || (wrapTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.16)';
+  for (let k = -128; k < 256; k += 32) { g.beginPath(); g.moveTo(k + 8, 0); g.lineTo(k + 20, 0); g.lineTo(k + 20 - 128, 128); g.lineTo(k + 8 - 128, 128); g.fill(); }
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+})());
+
 let assets = null;
 export function propAssets() {
   if (assets) return assets;
   const cap = new THREE.MeshStandardMaterial({ color: 0x3a3d44, metalness: 0.6, roughness: 0.45 });
   const barrel = new THREE.CylinderGeometry(0.31, 0.31, 0.92, 20);
   assets = {
-    geo: { crate: new THREE.BoxGeometry(0.9, 0.9, 0.9), barrel, boom: barrel, tire: new THREE.TorusGeometry(0.32, 0.155, 10, 24).rotateX(Math.PI / 2), cone: coneGeo(), junk: junkCarGeo(), pin: pinGeo() },
+    geo: { crate: new THREE.BoxGeometry(0.9, 0.9, 0.9), barrel, boom: barrel, tire: new THREE.TorusGeometry(0.32, 0.155, 10, 24).rotateX(Math.PI / 2), cone: coneGeo(), junk: junkCarGeo(), pin: pinGeo(), gift: giftGeo(), snowman: snowmanGeo() },
     mat: {
       crate: new THREE.MeshStandardMaterial({ map: TX.crate(), roughness: 0.85 }),
       barrel: [new THREE.MeshStandardMaterial({ map: TX.barrel(false), metalness: 0.35, roughness: 0.42 }), cap, cap],
@@ -82,6 +138,8 @@ export function propAssets() {
       tire: new THREE.MeshStandardMaterial({ color: 0x1e1e22, roughness: 0.88 }),
       cone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
       pin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, envMapIntensity: 1.2 }),
+      gift: ownColour(new THREE.MeshStandardMaterial({ map: wrap(), vertexColors: true, roughness: 0.42, metalness: 0.05 })),
+      snowman: ownColour(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, envMapIntensity: 0.8 })),
       junk: paintShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.35 }), { rust: 0.38, rustCol: 0xd8823f, rustScale: 1.6, W: 1.8, H: 0.62 }),
     },
   };
@@ -90,11 +148,14 @@ export function propAssets() {
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _z = new THREE.Vector3(0, 0, 0), _y = new THREE.Vector3(0, 1, 0);
 const RUST = ['#46657a', '#6e5f42', '#4b6847', '#8a3a2c', '#5f5a52', '#7d6f52', '#3d4b6b'];
+export const PAPER = ['#d8202c', '#1f9a4c', '#2a63d6', '#8d3fd8', '#e8457f', '#0fa3a3', '#f2f0ea'];
+const SCARF = ['#d8202c', '#1f9a4c', '#2a63d6', '#ff9f0a', '#8d3fd8'];
 
 export class Props {
-  constructor(scene) {
+  constructor(scene, arena = 'desert') {
     const A = propAssets();
-    this.layout = propLayout();
+    this.scene = scene; this.arena = arena;
+    this.layout = propLayout(arena);
     const counts = {};
     for (const L of this.layout) counts[L.type] = (counts[L.type] || 0) + 1;
     this.meshes = {};
@@ -107,16 +168,18 @@ export class Props {
     this.list = this.layout.map(L => {
       const i = idx[L.type] = (idx[L.type] ?? -1) + 1;
       if (L.type === 'junk') this.meshes.junk.setColorAt(i, c.set(RUST[Math.floor(r() * RUST.length)]));
+      if (L.type === 'gift') this.meshes.gift.setColorAt(i, c.set(PAPER[Math.floor(r() * PAPER.length)]));
+      if (L.type === 'snowman') this.meshes.snowman.setColorAt(i, c.set(SCARF[Math.floor(r() * SCARF.length)]));
       return { ...L, i, mesh: this.meshes[L.type], spec: PROPS[L.type], body: null, alive: true, hit: false, down: false, vx: 0, vy: 0, vz: 0 };
     });
-    this.pins = this.list.filter(p => p.type === 'pin');
+    this.pins = this.list.filter(p => p.type === 'pin' || p.type === 'snowman');
     this.armed = false;
     this.reset();
   }
   // back to the starting layout, without physics
   reset() {
     for (const p of this.list) {
-      p.alive = true; p.hit = false; p.down = false; p.body = null; p.vx = p.vy = p.vz = 0;
+      p.alive = true; p.hit = false; p.down = false; p.body = null; p.vx = p.vy = p.vz = 0; p.burstT = 0;
       p.mesh.setMatrixAt(p.i, _m.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(_y, p.ry), _s));
     }
     for (const t in this.meshes) this.meshes[t].instanceMatrix.needsUpdate = true;
@@ -133,9 +196,14 @@ export class Props {
         rw.createCollider(R.ColliderDesc.capsule(0.38, 0.14).setTranslation(0, 0.42, 0).setMass(p.spec.mass * 0.2).setFriction(0.5).setRestitution(0.3).setCollisionGroups(f), b);
         p.body = b; continue;
       }
+      if (p.type === 'snowman') { // three balls of snow, most of the weight in the bottom one
+        const f = groups(GR.PROP, filter);
+        for (const [rad, y, k] of [[0.46, -0.47, 0.6], [0.34, 0.14, 0.28], [0.25, 0.6, 0.12]]) rw.createCollider(R.ColliderDesc.ball(rad).setTranslation(0, y, 0).setMass(p.spec.mass * k).setFriction(0.5).setRestitution(0.15).setCollisionGroups(f), b);
+        p.body = b; continue;
+      }
       let C;
       switch (p.type) {
-        case 'crate': C = R.ColliderDesc.cuboid(0.45, 0.45, 0.45); break;
+        case 'crate': case 'gift': C = R.ColliderDesc.cuboid(0.45, 0.45, 0.45); break;
         case 'barrel': case 'boom': C = R.ColliderDesc.cylinder(0.46, 0.31); break;
         case 'tire': C = R.ColliderDesc.cylinder(0.155, 0.47); break;
         case 'cone': C = R.ColliderDesc.cone(0.34, 0.22); break;
@@ -169,6 +237,13 @@ export class Props {
       }
     }
   }
+  // count a pin or snowman as down without waiting for it to topple: [down in its set, set size]
+  knock(p) {
+    p.down = true;
+    let n = 0, m = 0; for (const o of this.pins) if (o.set === p.set) { m++; if (o.down) n++; }
+    return [n, m];
+  }
+  dispose() { for (const t in this.meshes) { this.scene.remove(this.meshes[t]); this.meshes[t].dispose(); } }
   sync() {
     for (const p of this.list) {
       if (!p.body || !p.alive || p.body.isSleeping()) continue;
@@ -194,10 +269,51 @@ export class Props {
   drop() { for (const p of this.list) p.body = null; } // the physics world was freed
 }
 
+// a Christmas tree for the snowy garage: tiers of branches, a spiral of coloured bulbs and a gold star
+export const XMAS_BULBS = ['#ff3b30', '#ffd60a', '#30d158', '#0a84ff', '#ff9f0a', '#ff4fa3'];
+function xmasTree(bulbMat, starMat) {
+  const g = new THREE.Group(), parts = [tint(new THREE.CylinderGeometry(0.2, 0.28, 1, 8).translate(0, 0.5, 0), 0x5b3e2c)];
+  const tiers = [[1.55, 1.7, 0.7], [1.25, 1.55, 1.6], [0.95, 1.4, 2.45], [0.62, 1.2, 3.25]];
+  for (const [rad, hh, y] of tiers) {
+    parts.push(tint(new THREE.ConeGeometry(rad, hh, 12, 1, true).translate(0, y + hh / 2, 0), 0x245a36));
+    parts.push(tint(new THREE.ConeGeometry(rad * 0.8, hh * 0.42, 12, 1, true).translate(0, y + hh * 0.79, 0), 0xf2f6fb));
+  }
+  const tree = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+  tree.castShadow = tree.receiveShadow = true; g.add(tree);
+  const n = 46, im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6), bulbMat, n), m = new THREE.Matrix4(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) { // wound round the tree from the bottom to near the top
+    const t = i / n, y = 0.95 + t * 3.25, rad = 1.5 * (1 - t * 0.86) + 0.08, a = t * Math.PI * 2 * 5.3;
+    im.setMatrixAt(i, m.makeTranslation(Math.cos(a) * rad, y, Math.sin(a) * rad)); im.setColorAt(i, c.set(XMAS_BULBS[i % XMAS_BULBS.length]));
+  }
+  g.add(im);
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.13 : 0.32; i ? shape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : shape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }).translate(0, 0, -0.035), starMat);
+  star.position.y = 4.72; g.add(star);
+  return g;
+}
+
 // a few props standing around the garage turntable, just for looks
-export function pitDecor(parent) {
+export function pitDecor(parent, arena = 'desert', lights = null) {
   const A = propAssets(), g = new THREE.Group();
-  const put = (t, x, y, z, ry = 0) => { const m = new THREE.Mesh(A.geo[t], A.mat[t]); m.position.set(x, y + 0.12, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); };
+  const put = (t, x, y, z, ry = 0, col) => {
+    let m;
+    if (col) { m = new THREE.InstancedMesh(A.geo[t], A.mat[t], 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(col)); } // takes a colour like the props on the field
+    else m = new THREE.Mesh(A.geo[t], A.mat[t]);
+    m.position.set(x, y + 0.12, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m);
+    return m;
+  };
+  if (arena === 'snow') {
+    // the garage camera looks along (-0.83, -0.55): the tree stands behind the car, presents under it, a snowman to one side
+    const tree = xmasTree(lights.bulb, lights.star); tree.position.set(-6.6, 0.12, 0.6); g.add(tree);
+    put('gift', -5.2, 0.45, -0.9, 0.3, PAPER[0]); put('gift', -5.5, 0.45, 1.9, -0.25, PAPER[1]); put('gift', -4.9, 0.45, 0.6, 0.6, PAPER[2]);
+    const small = put('gift', -5.25, 1.12, -0.75, 0.9, PAPER[4]); small.scale.setScalar(0.5); small.position.y = 0.12 + 0.9 + 0.225;
+    put('snowman', -5.4, 0.93, 4.1, -0.6, SCARF[0]);
+    put('barrel', -2.3, 0.46, -5.7, 0.3); put('boom', -1.5, 0.46, -6.2, 1.1);
+    put('cone', 1.2, 0.35, -6.6); put('cone', 4.6, 0.35, -5.0); put('cone', -7.2, 0.35, -2.6);
+    parent.add(g);
+    return g;
+  }
   // the garage camera looks along (-0.83, -0.55): stacks behind the car, crates and cones off to the sides
   for (let j = 0; j < 4; j++) put('tire', -5.9, 0.155 + j * 0.31, -0.2, j);
   for (let j = 0; j < 3; j++) put('tire', -6.3, 0.155 + j * 0.31, 0.75, j + 2);
