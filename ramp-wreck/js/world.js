@@ -616,7 +616,7 @@ export function createWorld(renderer, opt = {}) {
   };
   let trackGroup = null;
   const BULBS = ['#ff3b30', '#ffd60a', '#30d158', '#ff9f0a', '#0a84ff', '#ff4fa3'];
-  const bulbGeo = new THREE.SphereGeometry(0.075, 8, 6), bulbMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const bulbGeo = new THREE.IcosahedronGeometry(0.075, 0), bulbMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const starMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 0.7, metalness: 0.5, roughness: 0.3 }); // the star on the garage tree
 
   function buildTrack(level) {

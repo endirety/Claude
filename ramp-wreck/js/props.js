@@ -308,7 +308,7 @@ function xmasTree(bulbMat, starMat) {
   }
   const tree = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
   tree.castShadow = tree.receiveShadow = true; g.add(tree);
-  const n = 46, im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6), bulbMat, n), m = new THREE.Matrix4(), c = new THREE.Color();
+  const n = 46, im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.075, 0), bulbMat, n), m = new THREE.Matrix4(), c = new THREE.Color();
   for (let i = 0; i < n; i++) { // wound round the tree from the bottom to near the top
     const t = i / n, y = 0.95 + t * 3.25, rad = 1.5 * (1 - t * 0.86) + 0.08, a = t * Math.PI * 2 * 5.3;
     im.setMatrixAt(i, m.makeTranslation(Math.cos(a) * rad, y, Math.sin(a) * rad)); im.setColorAt(i, c.set(XMAS_BULBS[i % XMAS_BULBS.length]));

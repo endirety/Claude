@@ -121,7 +121,7 @@ function lodge(grp, ground, bulbMat) {
   const tipH = (run - 0.2) * Math.cos(slope), tipY = y0 + H + R + 0.1 - (run - 0.2) * Math.sin(slope); // where the front slope ends
   const bulbs = [], cols = [0xff3b3b, 0xffc93b, 0x3bd36b, 0x3b8bff, 0xff7bd5], eaveY = tipY - 0.3, eaveX = x - tipH - 0.05;
   for (let i = 0; i <= 44; i++) { const t = i / 44, zz = z - hw - 1 + t * (w + 2), sag = Math.sin((t * 8 % 1) * Math.PI) * 0.22; bulbs.push([eaveX, eaveY - sag, zz]); }
-  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 8, 6), bulbMat, bulbs.length), m = new THREE.Matrix4(), c = new THREE.Color();
+  const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.09, 0), bulbMat, bulbs.length), m = new THREE.Matrix4(), c = new THREE.Color();
   bulbs.forEach((b, i) => { bm.setMatrixAt(i, m.makeTranslation(b[0], b[1], b[2])); bm.setColorAt(i, c.set(cols[i % cols.length])); });
   grp.add(bm);
   // a sign over the porch

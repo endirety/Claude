@@ -42,7 +42,7 @@ function personGeo() {
     parts.push(g);
   };
   add(new THREE.BoxGeometry(0.26, 0.5, 0.3).translate(0, 0.25, 0), 0x2d3550);            // legs (jeans)
-  add(new THREE.CylinderGeometry(0.17, 0.2, 0.56, 6).translate(0, 0.78, 0), 0xffffff);  // shirt: tinted per person
+  add(new THREE.CylinderGeometry(0.17, 0.2, 0.56, 6, 1, true).translate(0, 0.78, 0), 0xffffff);  // shirt: tinted per person (ends hidden by head and legs)
   for (const s of [1, -1]) add(new THREE.BoxGeometry(0.1, 0.5, 0.1).translate(0, 0.78, s * 0.25), 0xffffff, s);
   const g = merge(parts);
   // merge() drops custom attributes, so rebuild aArm in the same order
@@ -143,7 +143,7 @@ export function createStands(scene) {
   // the crowd: bodies (shirt colour per person) and heads (skin colour), moved together by the shader
   const n = people.length;
   const body = new THREE.InstancedMesh(personGeo(), crowdShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), uni, true), n);
-  const head = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.135, 1).translate(0, 1.2, 0), crowdShader(new THREE.MeshStandardMaterial({ roughness: 0.7 }), uni, false), n);
+  const head = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.135, 0).translate(0, 1.2, 0), crowdShader(new THREE.MeshStandardMaterial({ roughness: 0.7 }), uni, false), n);
   const ph = new Float32Array(n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), yA = new THREE.Vector3(0, 1, 0);
   people.forEach((p, i) => {
     m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(yA, p.ry), new THREE.Vector3(p.s, p.s, p.s));
