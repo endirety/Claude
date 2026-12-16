@@ -7,7 +7,9 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 
 - `index.html`: page layout and all CSS (garage, HUD, results, loading screen).
 - `js/main.js`: start-up, game states, camera, physics stepping, scoring and saving.
-- `js/world.js`: sky, lighting and time of day (noon, sunset, night, each with its own colours per arena), the three arenas (Desert Canyon: mesas, cactus and sand; Frosty Peaks: snowy peaks, pine groves, snow fences, falling snow and string lights on the ramp; Neon City: see `city.js`), ramp tower (rebuilt per ramp level), floodlights, garage pit.
+- `js/world.js`: sky, lighting and time of day (noon, sunset, night, each with its own colours per arena), the three arenas (Desert Canyon: mesas, cactus and sand; Frosty Peaks: snowy peaks, pine groves and forests of tall spruces on the hills, snow fences, falling snow and string lights on the ramp, see also `snowlife.js`; Neon City: see `city.js`), ramp tower (rebuilt per ramp level), floodlights, garage pit.
+- `js/snowlife.js`: Frosty Peaks dressing: a log-cabin ski lodge beside the field (snow on the roof, icicles, fairy lights on the eaves, warm windows that light the snow after dark, smoke from the chimney), a chairlift with its chairs going round up the hillside, and the northern lights over the mountains at night.
+- `js/puffs.js`: puffs of steam or smoke that rise, swell, drift and fade, all on the GPU (the city's manholes, the lodge chimney).
 - `js/desertlife.js`: life in the desert: tumbleweeds rolling across the landing field in the wind (drive into one and it flies), vultures circling overhead and a dust devil wandering on the flats.
 - `js/city.js`: Neon City: blocks of buildings down both sides of the landing boulevard (offices, glass towers, brick and art-deco blocks, drawn by one shader with lit windows, shops and setbacks), a glass spire at the far end, a distant skyline, neon signs and roof lines, rooftop billboards with blinking aerial lights, street lamps, jersey barriers, steam rising from manholes on the boulevard, wet-road puddles that mirror the lights, and reflections of the city in the car's paint.
 - `js/stands.js`: grandstands along the landing strip with a crowd that cheers big moments.
@@ -23,7 +25,7 @@ Plays on phones (portrait or landscape) and computers. No build step: plain ES m
 - `js/post.js`: bloom (glow on bright things); turns itself off on slow devices.
 - `js/ui.js`: garage screens (upgrades, cars and paint shop, boosts, goals, the arena picker under the best jump, settings), HUD and touch controls, countdown, results.
 - `js/audio.js`: all sound, synthesised with Web Audio (engine, crashes, music; sleigh bells in the snow, a synth arpeggio and claps in the city).
-- `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, signs, banner, snow fence, the sponsor sticker sheet with each car's racing number; for the city: asphalt, road markings, barriers, cardboard, the neon sign sheet, billboards and the skyline seen in reflections).
+- `js/textures.js`: canvas-drawn textures (sand, snow, packed snow, wood, log walls and the lodge sign, signs, banner, snow fence, the sponsor sticker sheet with each car's racing number; for the city: asphalt, road markings, barriers, cardboard, the neon sign sheet, billboards and the skyline seen in reflections).
 - `js/data.js`: tuning: upgrades and prices, cars, paints, boosts, arenas (where each unlocks, tyre grip and ground friction: the snow is icy), prop values, cash rates, save format.
 - `vendor/`: three.js (rendering) and Rapier (physics), bundled locally. Licences in `vendor/README.md`.
 - `icons/` and `manifest.webmanifest`: the app icon, favicon, and the details phones use when the game is added to the home screen.

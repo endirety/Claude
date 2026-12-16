@@ -5,6 +5,7 @@
 import * as THREE from '../vendor/three.min.js';
 import * as TX from './textures.js';
 import { rng, merge, tint } from './geo.js';
+import { createPuffs } from './puffs.js';
 
 export const XIN = 46;        // the inner faces of the first row of buildings, either side of the boulevard
 const Z0 = -560, Z1 = 1250;   // the boulevard's blocks run from behind the ramp to past the end of the strip
@@ -143,44 +144,8 @@ class Quads {
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
-// steam out of the manholes: each puff is a soft card that turns to face the camera, rises, swells and fades, all on the GPU
-const STEAM_VS = /* glsl */`
-  attribute vec3 aVent; attribute float aPh, aSeed;
-  uniform float uTime; varying vec2 vUv; varying float vAge;
-  #include <fog_pars_vertex>
-  void main() {
-    float age = fract(uTime * 0.16 + aPh); vAge = age;
-    vec3 c = aVent + vec3(sin(aSeed * 17.0) * 0.7 * age + age * age * 2.2, age * 9.0, cos(aSeed * 23.0) * 0.7 * age);
-    float sz = mix(1.0, 4.6, sqrt(age)), a = aSeed * 6.28 + age * 1.2;
-    vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * sz;
-    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-    vec4 mvPosition = viewMatrix * vec4(c + right * q.x + up * q.y, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    vUv = position.xy + 0.5;
-    #include <fog_vertex>
-  }`;
-const STEAM_FS = /* glsl */`
-  uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; varying float vAge;
-  #include <fog_pars_fragment>
-  void main() {
-    vec2 d = vUv - 0.5; float r = length(d) * 2.0;
-    float lump = 0.82 + 0.18 * sin(atan(d.y, d.x) * 5.0 + vAge * 9.0) * r;
-    float a = smoothstep(1.0, 0.15, r / lump) * smoothstep(0.0, 0.12, vAge) * pow(1.0 - vAge, 1.6) * uAlpha;
-    gl_FragColor = vec4(uColor, a);
-    #include <fog_fragment>
-  }`;
 function steamVents(grp, vents) {
-  const PUFFS = 10, n = vents.length * PUFFS;
-  const geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
-  const V = new Float32Array(n * 3), P = new Float32Array(n), S = new Float32Array(n);
-  vents.forEach((v, i) => { for (let k = 0; k < PUFFS; k++) { const j = i * PUFFS + k; V.set([v.x, 0.1, v.z], j * 3); P[j] = k / PUFFS + i * 0.37; S[j] = (i * 7 + k * 3) % 11 / 11; } });
-  geo.setAttribute('aVent', new THREE.InstancedBufferAttribute(V, 3));
-  geo.setAttribute('aPh', new THREE.InstancedBufferAttribute(P, 1));
-  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(S, 1));
-  geo.instanceCount = n;
-  const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uColor: { value: new THREE.Color('#e9edf2') }, uAlpha: { value: 0.3 } }]);
-  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: u, vertexShader: STEAM_VS, fragmentShader: STEAM_FS, transparent: true, depthWrite: false, fog: true }));
-  m.frustumCulled = false; m.renderOrder = 4; grp.add(m);
+  const u = createPuffs(grp, vents.map(v => ({ x: v.x, y: 0.1, z: v.z })));
   // the iron covers they come out of
   const covers = vents.map(v => new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2).translate(v.x, 0.028, v.z));
   const cm = new THREE.Mesh(merge(covers), new THREE.MeshStandardMaterial({ map: TX.manhole(), color: 0x8a8d94, metalness: 0.7, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));

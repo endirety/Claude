@@ -6,6 +6,7 @@ import { rng, barMatrix, jitter, merge, tint } from './geo.js';
 import { createStands, standsFree } from './stands.js';
 import { buildCity } from './city.js';
 import { buildDesertLife } from './desertlife.js';
+import { buildSnowLife, liftClear, lodgeClear } from './snowlife.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
 export const GR = { GROUND: 1, CAR: 2, PROP: 4, DEBRIS: 8, DUMMY: 16 };
@@ -178,11 +179,11 @@ const TIME = {
 // the same three times of day up in the snow: crisp blue noon, pink alpenglow, a moonlit night; flake: falling snow colour and opacity
 const TIME_SNOW = {
   day: { sun: [0.42, 0.55, -0.72], sunCol: '#fff6ea', sunI: 2.6, top: '#2c6bd6', mid: '#86bdf0', hor: '#e9f2fb', gnd: '#dfe8f2', disk: '#fff8ea', halo: 1, cloud: [0.98, 0.99, 1], stars: 0,
-    hemiSky: '#dcebff', hemiGnd: '#b7c6d8', hemiI: 1.0, fog: '#e2ecf6', fogNear: 300, fogFar: 3000, env: 0.62, exp: 0.9, lamps: 0, boards: 0, flake: [1, 1, 1], flakeA: 0.85 },
+    hemiSky: '#dcebff', hemiGnd: '#b7c6d8', hemiI: 1.0, fog: '#e2ecf6', fogNear: 300, fogFar: 3000, env: 0.62, exp: 0.9, lamps: 0, boards: 0, flake: [1, 1, 1], flakeA: 0.85, smoke: '#e9eef4', smokeA: 0.5 },
   dusk: { sun: [0.5, 0.14, 0.85], sunCol: '#ffb28c', sunI: 3.0, top: '#2a2d76', mid: '#c76f9c', hor: '#ffbf9c', gnd: '#d9aab0', disk: '#ffd2a8', halo: 1.3, cloud: [0.96, 0.56, 0.62], stars: 0,
-    hemiSky: '#f0b7cc', hemiGnd: '#6c5c7c', hemiI: 0.62, fog: '#d79aac', fogNear: 400, fogFar: 3400, env: 0.5, exp: 0.95, lamps: 0.45, boards: 0.25, flake: [1, 0.9, 0.9], flakeA: 0.8 },
+    hemiSky: '#f0b7cc', hemiGnd: '#6c5c7c', hemiI: 0.62, fog: '#d79aac', fogNear: 400, fogFar: 3400, env: 0.5, exp: 0.95, lamps: 0.45, boards: 0.25, flake: [1, 0.9, 0.9], flakeA: 0.8, smoke: '#efc9cf', smokeA: 0.45 },
   night: { sun: [0.5, 0.62, -0.6], sunCol: '#b8ccff', sunI: 1.7, top: '#020813', mid: '#0a1a3c', hor: '#284572', gnd: '#18243c', disk: '#e8f0ff', halo: 0.35, cloud: [0.03, 0.04, 0.07], stars: 1,
-    hemiSky: '#5a7bc4', hemiGnd: '#33415c', hemiI: 0.72, fog: '#0e1b36', fogNear: 170, fogFar: 1800, env: 0.34, exp: 1.12, lamps: 1, boards: 0.9, flake: [0.7, 0.78, 0.95], flakeA: 0.85 },
+    hemiSky: '#5a7bc4', hemiGnd: '#33415c', hemiI: 0.72, fog: '#0e1b36', fogNear: 170, fogFar: 1800, env: 0.34, exp: 1.12, lamps: 1, boards: 0.9, flake: [0.7, 0.78, 0.95], flakeA: 0.85, smoke: '#7d88a8', smokeA: 0.35, aurora: 1 },
 };
 // the city: a smoggy blue noon, a pink sunset with the neon coming on, and a night of neon, lit windows and wet streets.
 // win: lit windows; neon: sign brightness; lampGlow, pool: street lamps and the light on the ground; board: lit billboards;
@@ -284,20 +285,28 @@ export function createWorld(renderer, opt = {}) {
 
   // ---------- the arena: ground, scenery and the surface of the strip (all rebuilt when the arena changes) ----------
   const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
-  const placer = (grp, r) => (mesh, n, sMin, sMax, spread, sink, colors, minX = 19) => {
+  const placer = (grp, r, ground) => (mesh, n, sMin, sMax, spread, sink, colors, minX = 19) => {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
     for (let i = 0; i < n; i++) {
       let x, z;
       do { x = (r() - 0.5) * 2 * spread; z = -600 + r() * 2100; } while (!free(x, z) || Math.abs(x) < minX);
       const s = sMin + r() * (sMax - sMin);
       q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3));
-      m.compose(new THREE.Vector3(x, -sink * s, z), q, new THREE.Vector3(s * (0.8 + r() * 0.4), s * (0.7 + r() * 0.5), s * (0.8 + r() * 0.4)));
+      m.compose(new THREE.Vector3(x, (ground ? ground(x, z) : 0) - sink * s, z), q, new THREE.Vector3(s * (0.8 + r() * 0.4), s * (0.7 + r() * 0.5), s * (0.8 + r() * 0.4)));
       mesh.setMatrixAt(i, m);
       if (colors) mesh.setColorAt(i, c.set(colors[Math.floor(r() * colors.length)]));
     }
     mesh.receiveShadow = true; grp.add(mesh);
   };
 
+  // the height of the ground mesh itself (a 160 x 160 grid of triangles over 7 km) from the formula at its corners,
+  // so things stand on the surface that is drawn and not on the smooth curve it approximates
+  const onGrid = fn => (x, z) => {
+    const S = 7000 / 160, gx = (x + 3500) / S, gz = (z + 3000) / S, ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz;
+    const x0 = -3500 + ix * S, z0 = -3000 + iz * S, ha = fn(x0, z0), hb = fn(x0, z0 + S), hd = fn(x0 + S, z0);
+    if (u + v <= 1) return ha + u * (hd - ha) + v * (hb - ha);
+    const hc = fn(x0 + S, z0 + S); return hc + (1 - u) * (hb - hc) + (1 - v) * (hd - hc);
+  };
   // the desert floor's height: flat where we play, dunes further out
   const duneY = (x, z) => {
     const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
@@ -326,7 +335,7 @@ export function createWorld(renderer, opt = {}) {
     }
 
     // mesas on the horizon, rocks, cacti and shrubs
-    const r = rng(21), mesas = [], place = placer(grp, r);
+    const r = rng(21), mesas = [], place = placer(grp, r, onGrid(duneY));
     const strata = ['#b4532d', '#c96d3c', '#dc8d55', '#a5462a', '#e3a46c', '#bf6236'].map(h => new THREE.Color(h));
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2 + r() * 0.3, dist = 1000 + r() * 900;
@@ -377,8 +386,29 @@ export function createWorld(renderer, opt = {}) {
     return merge(parts);
   }
 
+  // a tall spruce for the forests: five tiers drooping under their snow, darker under each tier
+  function spruceGeo() {
+    const shade = (g, lo, hi, y0, h) => { const p = g.attributes.position, a = new Float32Array(p.count * 3), A = new THREE.Color(lo), B = new THREE.Color(hi), c = new THREE.Color();
+      for (let i = 0; i < p.count; i++) { c.copy(A).lerp(B, Math.min(1, Math.max(0, (p.getY(i) - y0) / h))); a.set([c.r, c.g, c.b], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+    const parts = [tint(new THREE.CylinderGeometry(0.12, 0.2, 1.2, 6, 1, true).translate(0, 0.6, 0), 0x4e3526)];
+    for (const [rad, hh, y] of [[1.4, 2.1, 0.8], [1.15, 1.95, 1.95], [0.9, 1.75, 3.0], [0.64, 1.5, 3.95], [0.38, 1.3, 4.8]]) {
+      parts.push(shade(new THREE.ConeGeometry(rad, hh, 7, 1, true).toNonIndexed().translate(0, y + hh / 2, 0), 0x163524, 0x2f6544, y, hh));
+      parts.push(shade(new THREE.ConeGeometry(rad * 0.82, hh * 0.5, 7, 1, true).toNonIndexed().translate(0, y + hh * 0.75, 0), 0xc9d6e6, 0xffffff, y + hh * 0.5, hh * 0.5));
+    }
+    return merge(parts);
+  }
+  // the snowfields' height: flat where we play, rolling hills further out that climb into the mountains
+  const hillY = (x, z) => {
+    const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
+    const f = Math.min(1, Math.hypot(dx, dz) / 650), f2 = f * f * (3 - 2 * f);
+    const hill = 34 + 26 * Math.sin(x * 0.0041 + 0.6) * Math.cos(z * 0.0037 + 1.1) + 14 * Math.sin(x * 0.0105 + z * 0.0071) + 5 * Math.sin(z * 0.021 - x * 0.006);
+    return f2 * Math.max(0, hill) * (1 + f2 * 0.6);
+  };
+  const snowY = onGrid(hillY);
+
   function snowy(grp) {
-    const r = rng(31), place = placer(grp, r);
+    const r = rng(31), place = placer(grp, r, snowY);
     // snowfields: flat where we play, rolling hills further out that climb into the mountains
     {
       const geo = new THREE.PlaneGeometry(7000, 7000, 160, 160);
@@ -388,8 +418,7 @@ export function createWorld(renderer, opt = {}) {
         const x = p.getX(i), z = p.getZ(i);
         const dx = Math.max(0, Math.abs(x) - 120), dz = Math.max(0, z - 1350, -480 - z);
         const f = Math.min(1, Math.hypot(dx, dz) / 650), f2 = f * f * (3 - 2 * f);
-        const hill = 34 + 26 * Math.sin(x * 0.0041 + 0.6) * Math.cos(z * 0.0037 + 1.1) + 14 * Math.sin(x * 0.0105 + z * 0.0071) + 5 * Math.sin(z * 0.021 - x * 0.006);
-        p.setY(i, f2 * Math.max(0, hill) * (1 + f2 * 0.6));
+        p.setY(i, hillY(x, z));
         const v = 0.9 + 0.06 * Math.sin(x * 0.017 + Math.sin(z * 0.013) * 2.1) * Math.cos(z * 0.015 - x * 0.005) + (r() - 0.5) * 0.04 - f2 * 0.03;
         col[i * 3] = v * 0.955; col[i * 3 + 1] = v * 0.975; col[i * 3 + 2] = v;
         uv.setXY(i, x / 8, z / 8);
@@ -428,12 +457,31 @@ export function createWorld(renderer, opt = {}) {
       const groves = []; for (let i = 0; i < 46; i++) { const side = i % 2 ? 1 : -1; groves.push([side * (38 + r() * 520), -560 + r() * 2000, 10 + r() * 26]); }
       for (let i = 0; i < N; i++) {
         let x, z, tries = 0;
-        do { const [gx, gz, gr] = groves[i % groves.length], a = r() * 6.28, d = Math.sqrt(r()) * gr; x = gx + Math.cos(a) * d; z = gz + Math.sin(a) * d; } while ((!free(x, z) || Math.abs(x) < 32) && ++tries < 20);
+        do { const [gx, gz, gr] = groves[i % groves.length], a = r() * 6.28, d = Math.sqrt(r()) * gr; x = gx + Math.cos(a) * d; z = gz + Math.sin(a) * d; } while ((!free(x, z) || Math.abs(x) < 32 || !lodgeClear(x, z, 10) || !liftClear(x, z, 7)) && ++tries < 20);
         const s = 0.9 + r() * 1.3;
-        m.compose(at.set(x, -0.05, z), q.setFromEuler(e.set(0, r() * 6.3, 0)), sc.set(s, s * (0.9 + r() * 0.3), s));
+        m.compose(at.set(x, snowY(x, z) - 0.3, z), q.setFromEuler(e.set(0, r() * 6.3, 0)), sc.set(s, s * (0.9 + r() * 0.3), s));
         pines.setMatrixAt(i, m); pines.setColorAt(i, c.set(['#ffffff', '#eef4ee', '#dfe9df', '#f3f3ea'][Math.floor(r() * 4)]));
       }
       pines.receiveShadow = true; grp.add(pines);
+    }
+    // forest belts beyond the fences: tall spruces in patches with clearings between, a clearing round the lodge and a
+    // cut up the hillside for the chairlift
+    {
+      const N = mobile ? 1100 : 1600, sp = new THREE.InstancedMesh(spruceGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), N);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), sc = new THREE.Vector3(), at = new THREE.Vector3();
+      const dens = (x, z) => 0.5 + 0.5 * Math.sin(x * 0.027 + Math.sin(z * 0.011) * 2.4) * Math.cos(z * 0.019 - x * 0.006) + 0.25 * Math.sin(z * 0.061 + x * 0.043);
+      const step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+      const tints = ['#ffffff', '#e9f1ec', '#dde9e4', '#f3f1e4', '#d6e4e0'];
+      let i = 0;
+      for (let tries = 0; i < N && tries < N * 40; tries++) {
+        const side = r() < 0.5 ? -1 : 1, ax = 46 + r() * 104, x = side * ax, z = -300 + r() * 1750;
+        // thick in patches, thinning out towards the field so the edge of the wood is ragged
+        if (r() > step(0.42, 0.62, dens(x, z)) * step(44, 66, ax) || !free(x, z) || !lodgeClear(x, z, 14) || !liftClear(x, z, 10)) continue;
+        const s = 1.0 + r() * 1.25 + Math.min(0.6, (ax - 46) / 160);
+        m.compose(at.set(x, snowY(x, z) - 0.3, z), q.setFromEuler(e.set((r() - 0.5) * 0.06, r() * 6.3, (r() - 0.5) * 0.06)), sc.set(s, s * (0.92 + r() * 0.3), s));
+        sp.setMatrixAt(i, m); sp.setColorAt(i, c.set(tints[Math.floor(r() * tints.length)])); i++;
+      }
+      sp.count = i; sp.receiveShadow = true; grp.add(sp);
     }
     // orange snow fences along the field (and on the left between the stands)
     {
@@ -467,6 +515,7 @@ export function createWorld(renderer, opt = {}) {
     const driftGeo = jitter(new THREE.IcosahedronGeometry(1, 1), 0.3, 11); driftGeo.scale(1.6, 0.34, 1.2); driftGeo.computeVertexNormals();
     const drifts = new THREE.InstancedMesh(driftGeo, new THREE.MeshStandardMaterial({ color: 0xf1f5fa, roughness: 0.8, envMapIntensity: 0.7 }), 240);
     place(drifts, 240, 0.6, 2.4, 420, 0.12, ['#ffffff', '#eef3f9', '#e3eaf3']);
+    life = buildSnowLife(grp, { ground: snowY, bulbMat });
   }
 
   let arenaGroup = null, city = null, life = null;

@@ -318,6 +318,47 @@ export const manhole = () => make(128, 128, (g, w, h) => {
   g.fillStyle = '#16171a'; for (const x of [42, 86]) { g.beginPath(); g.ellipse(x, 64, 5, 3, 0, 0, Math.PI * 2); g.fill(); }
   speckle(g, w, h, 300, ['rgba(0,0,0,.35)', 'rgba(160,110,70,.35)'], 0.5, 1.6, 0.6, 71); // grime and rust
 });
+// log-cabin walls: 12 round logs a tile (4 m), lit from above, with pale chinking between them, grain and knots
+export const logs = () => make(512, 512, (g, w, h) => {
+  const n = 12, lh = h / n, r = rng(72);
+  g.fillStyle = '#d9cbb0'; g.fillRect(0, 0, w, h); // the chinking shows in the gaps
+  for (let i = 0; i < n; i++) {
+    const y = i * lh, tone = 0.86 + r() * 0.22;
+    const grd = g.createLinearGradient(0, y, 0, y + lh);
+    const c = (k, a = 1) => `rgba(${Math.round(150 * tone * k)},${Math.round(98 * tone * k)},${Math.round(58 * tone * k)},${a})`;
+    grd.addColorStop(0, c(0.62)); grd.addColorStop(0.2, c(1.02)); grd.addColorStop(0.45, c(1.12)); grd.addColorStop(0.8, c(0.78)); grd.addColorStop(1, c(0.5));
+    g.fillStyle = grd; g.fillRect(0, y + 2.5, w, lh - 5);
+    for (let k = 0; k < 16; k++) { // grain running along the log
+      const yy = y + 6 + r() * (lh - 12), a = 0.6 + r() * 2.2, f = 0.004 + r() * 0.01, ph = r() * 6;
+      g.strokeStyle = `rgba(70,40,18,${0.08 + r() * 0.14})`; g.lineWidth = 0.8 + r() * 1.4; g.beginPath();
+      for (let x = 0; x <= w; x += 16) { const Y = yy + Math.sin(x * f * 6.283 / 1 + ph) * a; x ? g.lineTo(x, Y) : g.moveTo(x, Y); }
+      g.stroke();
+    }
+    for (let k = 0; k < 2 + Math.floor(r() * 2); k++) { // knots
+      const kx = r() * w, ky = y + lh * (0.3 + r() * 0.4), kr = 2.5 + r() * 4;
+      for (const ox of [-w, 0, w]) { g.fillStyle = 'rgba(60,32,14,.65)'; g.beginPath(); g.ellipse(kx + ox, ky, kr * 1.6, kr, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(95,58,28,.5)'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(kx + ox, ky, kr * 2.6, kr * 1.5, 0, 0, 7); g.stroke(); }
+    }
+    g.fillStyle = 'rgba(40,24,12,.55)'; g.fillRect(0, y + lh - 3.5, w, 2); // the shadow under each log
+  }
+  speckle(g, w, h, 1400, ['rgba(40,22,10,.5)', 'rgba(255,230,190,.35)'], 0.5, 1.5, 0.45, 73);
+});
+// the lodge's sign: a dark board with a cream border, carved letters and a little mountain
+export const lodgeSign = () => make(512, 128, (g, w, h) => {
+  const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#5a3720'); grd.addColorStop(1, '#3c2414');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  const r = rng(74);
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(20,10,4,${0.08 + r() * 0.12})`; g.fillRect(0, r() * h, w, 1 + r()); }
+  g.strokeStyle = '#efe1c2'; g.lineWidth = 5; g.strokeRect(9, 9, w - 18, h - 18);
+  g.fillStyle = '#efe1c2'; for (const [x, y] of [[20, 20], [w - 20, 20], [20, h - 20], [w - 20, h - 20]]) { g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
+  g.save(); g.translate(68, h / 2 + 2); // the mountain: two peaks with snowy tops
+  g.fillStyle = '#9fb3c8'; g.beginPath(); g.moveTo(-36, 24); g.lineTo(-8, -26); g.lineTo(6, -6); g.lineTo(16, -18); g.lineTo(38, 24); g.closePath(); g.fill();
+  g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(-17, -10); g.lineTo(-8, -26); g.lineTo(1, -12); g.lineTo(-4, -8); g.lineTo(-9, -13); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(10, -10); g.lineTo(16, -18); g.lineTo(23, -8); g.lineTo(18, -10); g.closePath(); g.fill();
+  g.restore();
+  g.font = '64px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.fillText('PEAK LODGE', w / 2 + 40, h / 2 + 7);
+  g.fillStyle = '#f3e6c8'; g.fillText('PEAK LODGE', w / 2 + 38, h / 2 + 4);
+});
 // a cardboard box: kraft paper, packing tape over the top, FRAGILE stamps and this-way-up arrows
 export const cardboard = () => make(256, 256, (g, w, h) => {
   g.fillStyle = '#b8874f'; g.fillRect(0, 0, w, h);
