@@ -183,9 +183,9 @@ const TIME = {
 // the same three times of day up in the snow: crisp blue noon, pink alpenglow, a moonlit night; flake: falling snow colour and opacity
 const TIME_SNOW = {
   day: { sun: [0.42, 0.55, -0.72], sunCol: '#fff6ea', sunI: 2.6, top: '#2c6bd6', mid: '#86bdf0', hor: '#e9f2fb', gnd: '#dfe8f2', disk: '#fff8ea', halo: 1, cloud: [0.98, 0.99, 1], stars: 0,
-    hemiSky: '#dcebff', hemiGnd: '#b7c6d8', hemiI: 1.0, fog: '#e2ecf6', fogNear: 300, fogFar: 3000, env: 0.62, exp: 0.9, lamps: 0, boards: 0, flake: [1, 1, 1], flakeA: 0.85, smoke: '#e9eef4', smokeA: 0.5 },
+    hemiSky: '#dcebff', hemiGnd: '#b7c6d8', hemiI: 1.0, fog: '#e2ecf6', fogNear: 420, fogFar: 4300, env: 0.62, exp: 0.9, lamps: 0, boards: 0, flake: [1, 1, 1], flakeA: 0.85, smoke: '#e9eef4', smokeA: 0.5 },
   dusk: { sun: [0.5, 0.14, 0.85], sunCol: '#ffb28c', sunI: 3.0, top: '#2a2d76', mid: '#c76f9c', hor: '#ffbf9c', gnd: '#d9aab0', disk: '#ffd2a8', halo: 1.3, cloud: [0.96, 0.56, 0.62], stars: 0,
-    hemiSky: '#f0b7cc', hemiGnd: '#6c5c7c', hemiI: 0.62, fog: '#d79aac', fogNear: 400, fogFar: 3400, env: 0.5, exp: 0.95, lamps: 0.45, boards: 0.25, flake: [1, 0.9, 0.9], flakeA: 0.8, smoke: '#efc9cf', smokeA: 0.45 },
+    hemiSky: '#f0b7cc', hemiGnd: '#6c5c7c', hemiI: 0.62, fog: '#d79aac', fogNear: 480, fogFar: 4400, env: 0.5, exp: 0.95, lamps: 0.45, boards: 0.25, flake: [1, 0.9, 0.9], flakeA: 0.8, smoke: '#efc9cf', smokeA: 0.45 },
   night: { sun: [0.5, 0.62, -0.6], sunCol: '#b8ccff', sunI: 1.7, top: '#020813', mid: '#0a1a3c', hor: '#284572', gnd: '#18243c', disk: '#e8f0ff', halo: 0.35, cloud: [0.03, 0.04, 0.07], stars: 1,
     hemiSky: '#5a7bc4', hemiGnd: '#33415c', hemiI: 0.72, fog: '#0e1b36', fogNear: 170, fogFar: 1800, env: 0.34, exp: 1.12, lamps: 1, boards: 0.9, flake: [0.7, 0.78, 0.95], flakeA: 0.85, smoke: '#7d88a8', smokeA: 0.35, aurora: 1 },
 };
@@ -440,25 +440,61 @@ export function createWorld(renderer, opt = {}) {
       const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: arenaTex('snow', TX.snow), vertexColors: true, roughness: 0.78, envMapIntensity: 0.75 }));
       ground.receiveShadow = true; grp.add(ground);
     }
-    // jagged peaks all round: snow above a ragged snowline and on the gentler faces, bare rock below
+    // a ring of alpine massifs all round, each a big peak with a shoulder or two: ridges and gullies run down the
+    // faces; snow lies on the gentle faces and up high, dark rock shows on the steep ones. A paler range stands behind
     {
-      const peaks = [], C = h => new THREE.Color(h);
-      const snowA = C('#f4f8fc'), snowB = C('#dce6f2'), rock = ['#5c6777', '#6e7a8b', '#4a5463', '#7d8797'].map(C);
+      const peaks = [], C = h => new THREE.Color(h), TAU = Math.PI * 2;
+      const snowA = C('#f6f9fd'), snowB = C('#dde7f3'), snowC = C('#c8d5e6'), rock = ['#4c5563', '#5b6676', '#414956', '#6a7484', '#535b68'].map(C);
+      const massif = (x, z, rad, h, seed, R = 8, S = 20) => {
+        const rr = rng(seed), ph = [rr() * TAU, rr() * TAU, rr() * TAU], k = 2 + Math.floor(rr() * 3), lean = (rr() - 0.5) * 0.5;
+        const pts = [];
+        for (let i = 0; i <= R; i++) {
+          const u = i / R, row = [];
+          for (let j = 0; j < (i ? S : 1); j++) {
+            const a = j / S * TAU;
+            const ridge = 1 - Math.abs(Math.sin(a * k * 0.5 + ph[0] + u * 0.9)); // a few main ridges, twisting a little on the way down
+            const gully = Math.abs(Math.sin(a * (k + 4) * 0.5 + ph[1] - u * 1.6));
+            const foot = rad * (0.82 + 0.3 * ridge + 0.08 * Math.sin(a * 5 + ph[2]));
+            const y = h * Math.pow(1 - u, 1.3) * (1 - 0.18 * gully * Math.sin(u * Math.PI)) + (rr() - 0.5) * h * 0.035 * (i ? 1 : 0);
+            const rr2 = foot * u * (1 + (rr() - 0.5) * 0.12 * (i ? 1 : 0));
+            row.push(new THREE.Vector3(Math.cos(a) * rr2 + lean * h * u * 0.1, Math.max(-12, y), Math.sin(a) * rr2));
+          }
+          pts.push(row);
+        }
+        const pos = [], col = [], A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3();
+        const tri = (p0, p1, p2) => {
+          A.subVectors(p1, p0); B.subVectors(p2, p0); N.crossVectors(A, B).normalize();
+          if (N.y < 0) { N.negate(); [p1, p2] = [p2, p1]; }
+          const hy = (p0.y + p1.y + p2.y) / 3 / h, ny = N.y, wob = 0.08 * Math.sin((p0.x + p0.z) * 0.02 + seed);
+          let c;
+          if (hy > 0.86 + wob || (ny > 0.66 && hy > 0.08) || (ny > 0.5 && hy > 0.5 + wob)) c = ny > 0.8 ? snowA : ny > 0.62 ? snowB : snowC;
+          else c = rock[Math.floor(rr() * rock.length)];
+          for (const q of [p0, p1, p2]) { pos.push(q.x + x, q.y, q.z + z); col.push(c.r, c.g, c.b); }
+        };
+        for (let j = 0; j < S; j++) tri(pts[0][0], pts[1][(j + 1) % S], pts[1][j]);
+        for (let i = 1; i < R; i++) for (let j = 0; j < S; j++) {
+          const a0 = pts[i][j], a1 = pts[i][(j + 1) % S], b0 = pts[i + 1][j], b1 = pts[i + 1][(j + 1) % S];
+          tri(a0, a1, b1); tri(a0, b1, b0);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeVertexNormals();
+        peaks.push(g);
+      };
       for (let i = 0; i < 17; i++) {
         const ang = (i / 17) * Math.PI * 2 + r() * 0.3, dist = 1150 + r() * 850;
         const x = Math.cos(ang) * dist, z = 450 + Math.sin(ang) * dist * 1.1;
-        const rad = 210 + r() * 230, h = 240 + r() * 360, line = 0.36 + r() * 0.2;
-        const g = jitter(new THREE.ConeGeometry(rad, h, 8 + (i % 5), 7), rad * 0.22, 300 + i);
-        const p = g.attributes.position, nr = g.attributes.normal, col = new Float32Array(p.count * 3);
-        for (let t = 0; t < p.count; t += 3) {
-          const cy = (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3 / h + 0.5, ny = nr.getY(t);
-          const wave = 0.08 * Math.sin((p.getX(t) + p.getZ(t)) * 0.025 + i * 1.7);
-          const c = cy > line + wave || (ny > 0.72 && cy > 0.1) ? (ny > 0.5 ? snowA : snowB) : rock[Math.floor(r() * rock.length)];
-          for (let k = 0; k < 3; k++) { col[(t + k) * 3] = c.r; col[(t + k) * 3 + 1] = c.g; col[(t + k) * 3 + 2] = c.b; }
+        const rad = 230 + r() * 230, h = 260 + r() * 380;
+        massif(x, z, rad, h, 300 + i);
+        // a shoulder or two beside the main peak, along the ring
+        for (let s = 0; s < 1 + (i % 2); s++) {
+          const da = (s ? -1 : 1) * (0.08 + r() * 0.06), d2 = dist + (r() - 0.3) * 260;
+          massif(Math.cos(ang + da) * d2, 450 + Math.sin(ang + da) * d2 * 1.1, rad * (0.55 + r() * 0.25), h * (0.45 + r() * 0.25), 400 + i * 3 + s, 7, 16);
         }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        g.translate(x, h / 2 - 12, z);
-        peaks.push(g);
+      }
+      for (let i = 0; i < 12; i++) { // the far range: bigger, simpler, lost in the haze
+        const ang = (i / 12) * Math.PI * 2 + 0.2 + r() * 0.3, dist = 2700 + r() * 700;
+        massif(Math.cos(ang) * dist, 450 + Math.sin(ang) * dist * 1.1, 500 + r() * 300, 560 + r() * 420, 600 + i, 6, 14);
       }
       grp.add(new THREE.Mesh(merge(peaks), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, envMapIntensity: 0.5 })));
     }
