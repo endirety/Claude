@@ -156,6 +156,7 @@ export function propAssets() {
       // the city's skins (SKIN): kraft boxes, yellow cabs, and pins whose red bands glow
       crate_city: new THREE.MeshStandardMaterial({ map: TX.cardboard(), roughness: 0.92 }),
       junk_city: paintShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }), { rust: 0.1, rustCol: 0xa0602f, rustScale: 1.6, W: 1.8, H: 0.62, band: 0x18181c, bandY: [0.02, 0.11] }),
+      crate_air: new THREE.MeshStandardMaterial({ map: TX.cargoCase(), roughness: 0.35, metalness: 0.55, envMapIntensity: 1.1 }),
       pin_city: glowBands(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, envMapIntensity: 1.2, emissive: 0xff2a7a, emissiveIntensity: 1.6 })),
     },
   };
@@ -170,7 +171,7 @@ function glowBands(mat) {
 }
 // how bright the glowing props are: follows the time of day
 export function propGlow(k) { propAssets().mat.pin_city.emissiveIntensity = 0.6 + k * 0.5; }
-const SKIN = { city: { crate: 1, junk: 1, pin: 1 } };
+const SKIN = { city: { crate: 1, junk: 1, pin: 1 }, air: { crate: 1 } };
 const skinned = (A, kind, t, arena) => (SKIN[arena] && SKIN[arena][t] && A[kind][t + '_' + arena]) || A[kind][t];
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _z = new THREE.Vector3(0, 0, 0), _y = new THREE.Vector3(0, 1, 0);
@@ -321,6 +322,45 @@ function xmasTree(bulbMat, starMat) {
   return g;
 }
 
+// for the airfield's garage: a turbofan on its transport stand, and a baggage cart piled with suitcases
+const B = (w, h, d, x, y, z, col, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); return tint(g.translate(x, y, z), col); };
+function engineStandGeo() {
+  const p = [], cy = 1.42, X = g => g.rotateZ(-Math.PI / 2); // the engine's axis along x, the wide intake end at +x
+  p.push(tint(X(new THREE.CylinderGeometry(1.0, 0.9, 2.9, 28, 1, true)).translate(0, cy, 0), 0xe3e6ea));
+  p.push(tint(X(new THREE.CylinderGeometry(0.86, 0.95, 2.8, 28, 1, true)).scale(-1, 1, 1).translate(0, cy, 0), 0x2b2f36)); // the inside, turned to face in
+  p.push(tint(new THREE.TorusGeometry(0.98, 0.07, 8, 28).rotateY(Math.PI / 2).translate(1.45, cy, 0), 0xc4c8ce));       // the lip
+  p.push(tint(new THREE.CircleGeometry(0.9, 28).rotateY(Math.PI / 2).translate(1.1, cy, 0), 0x30343b));
+  for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; p.push(tint(new THREE.BoxGeometry(0.03, 0.74, 0.13).rotateY(0.45).translate(0, 0.5, 0).rotateX(a).translate(1.12, cy, 0), 0xa4aab2)); } // fan blades
+  p.push(tint(new THREE.ConeGeometry(0.27, 0.55, 18).rotateZ(-Math.PI / 2).translate(1.36, cy, 0), 0xeef0f3));          // spinner
+  p.push(tint(new THREE.ConeGeometry(0.5, 1.1, 20).rotateZ(Math.PI / 2).translate(-1.95, cy, 0), 0x6c7179));            // exhaust cone
+  p.push(tint(new THREE.CircleGeometry(0.86, 24).rotateY(-Math.PI / 2).translate(-1.4, cy, 0), 0x1d1f24));
+  for (const x of [-0.85, 0.75]) { // the cradle: yellow saddles on a frame with castors
+    p.push(B(0.2, 0.62, 1.5, x, 0.62, 0, 0xf2c230), B(0.22, 0.12, 1.9, x, 0.28, 0, 0xe0ad1c));
+    for (const z of [-0.7, 0.7]) p.push(tint(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 12).rotateX(Math.PI / 2).translate(x, 0.13, z), 0x1d1e22));
+  }
+  for (const z of [-0.82, 0.82]) p.push(B(2.3, 0.12, 0.12, -0.05, 0.34, z, 0xe0ad1c));
+  p.push(B(0.9, 0.08, 0.08, 1.6, 0.3, 0, 0x8a8f97)); // tow bar
+  return merge(p);
+}
+function bagCartGeo() {
+  const p = [], r = rng(57), BAGS = [0xd8202c, 0x0fa3a3, 0x1f2f5f, 0xf2b90f, 0x8d3fd8, 0xc8ccd2, 0x2f9e5a, 0xff6a1a];
+  p.push(B(2.6, 0.12, 1.4, 0, 0.52, 0, 0x55606e));
+  for (const x of [-1.27, 1.27]) for (const z of [-0.67, 0.67]) p.push(B(0.06, 0.55, 0.06, x, 0.85, z, 0x8a939e));
+  for (const z of [-0.67, 0.67]) p.push(B(2.6, 0.05, 0.05, 0, 1.1, z, 0x8a939e));
+  for (const x of [-0.95, 0.95]) for (const z of [-0.62, 0.62]) p.push(tint(new THREE.CylinderGeometry(0.21, 0.21, 0.13, 14).rotateX(Math.PI / 2).translate(x, 0.21, z * 1.1), 0x1d1e22));
+  p.push(B(0.9, 0.06, 0.06, 1.7, 0.36, 0, 0x8a939e));
+  let x = -1.05, k = 0;
+  while (x < 1.05) { // suitcases: some standing, some lying down, a handle on each
+    const stand = r() < 0.6, w = 0.32 + r() * 0.2, hgt = stand ? 0.55 + r() * 0.22 : 0.24 + r() * 0.06, d = stand ? 0.26 + r() * 0.06 : 0.5 + r() * 0.25, col = BAGS[k++ % BAGS.length];
+    const z = (r() - 0.5) * 0.5, y0 = 0.58, dark = new THREE.Color(col).multiplyScalar(0.7).getHex();
+    p.push(B(w, hgt, d, x + w / 2, y0 + hgt / 2, z, col));
+    p.push(B(w * 0.98 + 0.01, hgt * 0.92, 0.02, x + w / 2, y0 + hgt / 2, z + d / 2, dark), B(0.05, 0.05, d * 0.5, x + w / 2, y0 + hgt + 0.04, z, 0x24262b));
+    if (!stand) { const s = 0.3 + r() * 0.12; p.push(B(s, 0.2, 0.42, x + w / 2 + (r() - 0.5) * 0.1, y0 + hgt + 0.1, z, BAGS[k++ % BAGS.length])); } // a holdall on top
+    x += w + 0.04;
+  }
+  return merge(p);
+}
+
 // a few props standing around the garage turntable, just for looks
 export function pitDecor(parent, arena = 'desert', lights = null) {
   const A = propAssets(), g = new THREE.Group();
@@ -339,6 +379,16 @@ export function pitDecor(parent, arena = 'desert', lights = null) {
     put('snowman', -5.4, 0.93, 4.1, -0.6, SCARF[0]);
     put('barrel', -2.3, 0.46, -5.7, 0.3); put('boom', -1.5, 0.46, -6.2, 1.1);
     put('cone', 1.2, 0.35, -6.6); put('cone', 4.6, 0.35, -5.0); put('cone', -7.2, 0.35, -2.6);
+    parent.add(g);
+    return g;
+  }
+  if (arena === 'air') {
+    // an engine on its stand behind the car (its fan turned to the camera), a baggage cart off to the right, cargo cases and cones
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35, envMapIntensity: 1, side: THREE.DoubleSide });
+    const eng = new THREE.Mesh(engineStandGeo(), mat); eng.position.set(-6.8, 0.12, 0.9); eng.rotation.y = -0.85; eng.castShadow = eng.receiveShadow = true; g.add(eng);
+    const cart = new THREE.Mesh(bagCartGeo(), mat); cart.position.set(-2.6, 0.12, -6.4); cart.rotation.y = 0.55; cart.castShadow = cart.receiveShadow = true; g.add(cart);
+    put('crate', -5.4, 0.45, 4.2, 0.2); put('crate', -6.2, 0.45, 4.9, -0.15); put('crate', -5.8, 1.35, 4.55, 0.45);
+    put('cone', 1.2, 0.35, -6.6); put('cone', 4.6, 0.35, -5.0); put('cone', -8.4, 0.35, -2.2); put('cone', -4.2, 0.35, 6.8);
     parent.add(g);
     return g;
   }

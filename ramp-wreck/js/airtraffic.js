@@ -71,14 +71,15 @@ const SMOKE_VS = /* glsl */`
     gl_Position = projectionMatrix * mv;
   }`;
 const SMOKE_FS = /* glsl */`
-  uniform vec3 uLight, uFogCol; uniform vec2 uFog; uniform float uA, uGlow;
+  uniform vec3 uLight, uFogCol; uniform vec2 uFog, uNear; uniform float uA, uGlow;
   varying vec3 vCol; varying vec2 vAS; varying float vD;
   void main() {
     float age = vAS.x; if (age > 1.0) discard;
     float a = (1.0 - vAS.y * vAS.y) * smoothstep(0.0, 0.012, age) * pow(1.0 - age, 1.5) * uA;
+    a *= 0.25 + 0.75 * smoothstep(uNear.x, uNear.y, vD); // thinner close by, so a trail overhead doesn't fill the screen
     float f = smoothstep(uFog.x, uFog.y, vD);
     vec3 c = vCol * uLight * (0.92 + 0.08 * vAS.y);
-    if (uGlow > 0.5) gl_FragColor = vec4(c * a * (1.0 - f) * 2.4, 1.0); // after dark: trails of light
+    if (uGlow > 0.5) gl_FragColor = vec4(c * a * (1.0 - f) * 1.15, 1.0); // after dark: trails of light
     else gl_FragColor = vec4(mix(c, uFogCol, f), a * (1.0 - 0.6 * f));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -141,7 +142,7 @@ export function createTraffic(grp, { mat, arenaTex }) {
   sg.setAttribute('position', sp); sg.setAttribute('aDir', sdir); sg.setAttribute('aAS', sas); sg.setAttribute('aCol', new THREE.BufferAttribute(SC, 3)); sg.setIndex(idx);
   const cc = new THREE.Color();
   for (let j = 0; j < JETS; j++) { cc.set(SMOKE[j]); for (let i = 0; i < TRAIL * 2; i++) SC.set([cc.r, cc.g, cc.b], (j * TRAIL * 2 + i) * 3); }
-  const su = { uW0: { value: 1.3 }, uW1: { value: 11 }, uLight: { value: new THREE.Color(1, 1, 1) }, uFogCol: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2(400, 4000) }, uA: { value: 0.85 }, uGlow: { value: 0 } };
+  const su = { uW0: { value: 1.3 }, uW1: { value: 11 }, uLight: { value: new THREE.Color(1, 1, 1) }, uFogCol: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2(400, 4000) }, uNear: { value: new THREE.Vector2(15, 90) }, uA: { value: 0.85 }, uGlow: { value: 0 } };
   const smokeMat = new THREE.ShaderMaterial({ uniforms: su, vertexShader: SMOKE_VS, fragmentShader: SMOKE_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const smoke = new THREE.Mesh(sg, smokeMat); smoke.frustumCulled = false; smoke.renderOrder = 5; smoke.visible = false; grp.add(smoke);
   const trails = Array.from({ length: JETS }, () => ({ P: [], emit: 0 })); // each point: [x, y, z, time]
@@ -344,7 +345,7 @@ export function createTraffic(grp, { mat, arenaTex }) {
       su.uFogCol.value.set(T.fog); su.uFog.value.set(T.fogNear, T.fogFar * 1.1);
       su.uGlow.value = night > 0.5 ? 1 : 0;
       smokeMat.blending = night > 0.5 ? THREE.AdditiveBlending : THREE.NormalBlending; smokeMat.needsUpdate = true;
-      su.uW0.value = night > 0.5 ? 0.5 : 1.3; su.uW1.value = night > 0.5 ? 3.2 : 11;
+      su.uW0.value = night > 0.5 ? 0.4 : 1.3; su.uW1.value = night > 0.5 ? 2.4 : 11; su.uNear.value.set(night > 0.5 ? 40 : 15, night > 0.5 ? 220 : 90);
       su.uLight.value.set(night > 0.5 ? '#ffe2bd' : night > 0 ? '#ffd2b0' : '#ffffff');
       su.uA.value = night > 0.5 ? 0.85 : 0.8;
       const sy = Math.max(0.12, T.sun[1]);

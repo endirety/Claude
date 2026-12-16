@@ -447,6 +447,26 @@ export const cardboard = () => make(256, 256, (g, w, h) => {
   g.fillStyle = 'rgba(60,40,20,.45)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3); g.fillRect(0, 0, 3, h); g.fillRect(w - 3, 0, 3, h);
 });
 
+// an air cargo case: brushed aluminium in a riveted frame, a band in the cargo line's orange, a plane and a stencil
+export const cargoCase = () => make(256, 256, (g, w, h) => {
+  const base = g.createLinearGradient(0, 0, w, h); base.addColorStop(0, '#d5dae1'); base.addColorStop(1, '#a9b0ba');
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  const r = rng(91);
+  for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '60,70,85'},${0.04 + r() * 0.06})`; g.fillRect(0, r() * h, w, 1); } // brushed
+  g.fillStyle = '#7e8691'; g.fillRect(0, 0, w, 14); g.fillRect(0, h - 14, w, 14); g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h);
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 14, w, 2); g.fillRect(14, 0, 2, h);
+  g.fillStyle = '#5c636d'; for (let k = 0; k < 12; k++) { const t = 24 + k * 19; for (const [x, y] of [[7, t], [w - 7, t], [t, 7], [t, h - 7]]) { g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); } }
+  g.fillStyle = '#ff6a1a'; g.fillRect(14, 150, w - 28, 40); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(14, 186, w - 28, 4);
+  g.fillStyle = '#fff'; g.font = '800 27px Barlow, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('AIR CARGO', w / 2, 171);
+  g.save(); g.translate(w / 2, 86); g.rotate(-Math.PI / 4); g.scale(2.3, 2.3); g.fillStyle = '#2a3a63'; // a plane from above
+  g.beginPath(); g.ellipse(0, 0, 2.4, 17, 0, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(0, -3); g.lineTo(17, 5); g.lineTo(17, 8); g.lineTo(0, 4); g.lineTo(-17, 8); g.lineTo(-17, 5); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(0, 11); g.lineTo(7, 15); g.lineTo(7, 17); g.lineTo(0, 15.5); g.lineTo(-7, 17); g.lineTo(-7, 15); g.closePath(); g.fill();
+  g.restore();
+  g.fillStyle = '#20232a'; g.font = '700 13px Barlow, Arial, sans-serif'; g.textAlign = 'left'; g.fillText('JFX 0' + (400 + Math.floor(r() * 500)), 22, 214);
+  for (let k = 0; k < 22; k++) g.fillRect(150 + k * 4, 206, r() < 0.5 ? 1 : 2, 16); // a barcode
+});
+
 // Neon signs (made-up places), all in one atlas of glowing tubes on black: [x, y, w, h] in pixels, 1024 square.
 // Drawn for additive blending, so black is see-through and the glow just adds light.
 export const NEON = {
