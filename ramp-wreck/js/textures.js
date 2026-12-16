@@ -359,6 +359,54 @@ export const lodgeSign = () => make(512, 128, (g, w, h) => {
   g.fillStyle = 'rgba(0,0,0,.5)'; g.fillText('PEAK LODGE', w / 2 + 40, h / 2 + 7);
   g.fillStyle = '#f3e6c8'; g.fillText('PEAK LODGE', w / 2 + 38, h / 2 + 4);
 });
+// the roadside diner's roof sign: a cream board with red letters; glow: the letters alone, as neon, for the night
+export function dinerSign() {
+  const draw = glow => (g, w, h) => {
+    if (glow) { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); }
+    else {
+      g.fillStyle = '#f4ead2'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 22); g.fill();
+      g.lineWidth = 9; g.strokeStyle = '#c8282e'; g.beginPath(); g.roundRect(10, 10, w - 20, h - 20, 18); g.stroke();
+    }
+    g.font = '68px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (glow) { g.shadowColor = '#ff3048'; g.shadowBlur = 14; g.fillStyle = '#ff6a78'; g.fillText("DUSTY'S DINER", w / 2, h / 2 + 5); g.shadowBlur = 0; g.fillStyle = '#ffd6da'; g.fillText("DUSTY'S DINER", w / 2, h / 2 + 5); }
+    else { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillText("DUSTY'S DINER", w / 2 + 3, h / 2 + 8); g.fillStyle = '#d42a2a'; g.fillText("DUSTY'S DINER", w / 2, h / 2 + 5); }
+  };
+  return { map: make(512, 128, draw(false)), glow: make(512, 128, draw(true)) };
+}
+// the pole sign by the road: EATS on a teal board ringed with bulbs; two glow maps light alternate bulbs so they chase
+export function eatsSign() {
+  const bulbs = [];
+  for (let i = 0; i < 14; i++) bulbs.push([28 + i * (456 / 13), 26], [28 + i * (456 / 13), 230]);
+  for (let i = 1; i < 6; i++) bulbs.push([26, 26 + i * (204 / 6)], [486, 26 + i * (204 / 6)]);
+  const draw = mode => (g, w, h) => {
+    const glow = mode !== 'map';
+    if (glow) { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); }
+    else {
+      g.fillStyle = '#14868a'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 30); g.fill();
+      g.lineWidth = 10; g.strokeStyle = '#ffcf3a'; g.beginPath(); g.roundRect(46, 46, w - 92, h - 92, 16); g.stroke();
+    }
+    bulbs.forEach(([x, y], i) => {
+      const on = mode === 'map' || (i % 2 === (mode === 'a' ? 0 : 1));
+      if (!on) return;
+      g.fillStyle = glow ? '#ffe9a8' : '#fff3c4'; if (glow) { g.shadowColor = '#ffb020'; g.shadowBlur = 10; }
+      g.beginPath(); g.arc(x, y, glow ? 9 : 8, 0, 7); g.fill(); g.shadowBlur = 0;
+    });
+    g.font = '140px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (glow) { g.shadowColor = '#ffb020'; g.shadowBlur = 16; g.fillStyle = '#ffe08a'; } else g.fillStyle = '#fffaf0';
+    g.fillText('EATS', w / 2, h / 2 + 10); g.shadowBlur = 0;
+  };
+  return { map: make(512, 256, draw('map')), a: make(512, 256, draw('a')), b: make(512, 256, draw('b')) };
+}
+// the water tower's tank: weathered silver paint, rust runs and the name of the place on the side facing the field
+export const waterTank = () => make(1024, 256, (g, w, h) => {
+  g.fillStyle = '#c3c9cf'; g.fillRect(0, 0, w, h);
+  const r = rng(75);
+  for (let i = 0; i < 120; i++) { const x = r() * w, len = 20 + r() * 120; g.fillStyle = `rgba(${120 + r() * 40},${70 + r() * 20},${40 + r() * 20},${0.05 + r() * 0.12})`; g.fillRect(x, r() * 40, 1.5 + r() * 3, len); }
+  g.fillStyle = 'rgba(0,0,0,.18)'; for (const y of [10, h - 14]) g.fillRect(0, y, w, 4);
+  g.font = '118px "Lilita One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const x of [768, 768 - w]) { g.fillStyle = 'rgba(60,10,10,.35)'; g.fillText('RAMP WRECK', x + 4, h / 2 + 10); g.fillStyle = '#c8282e'; g.fillText('RAMP WRECK', x, h / 2 + 6); }
+  speckle(g, w, h, 900, ['rgba(90,60,40,.4)', 'rgba(255,255,255,.3)'], 0.6, 2, 0.5, 76);
+});
 // a cardboard box: kraft paper, packing tape over the top, FRAGILE stamps and this-way-up arrows
 export const cardboard = () => make(256, 256, (g, w, h) => {
   g.fillStyle = '#b8874f'; g.fillRect(0, 0, w, h);

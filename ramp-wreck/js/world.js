@@ -5,7 +5,8 @@ import { rampSpec } from './data.js';
 import { rng, barMatrix, jitter, merge, tint } from './geo.js';
 import { createStands, standsFree } from './stands.js';
 import { buildCity } from './city.js';
-import { buildDesertLife } from './desertlife.js';
+import { buildDesertLife, LANES } from './desertlife.js';
+import { buildCanyon, ARCH, DINER } from './canyon.js';
 import { buildSnowLife, liftClear, lodgeClear } from './snowlife.js';
 
 // collision groups (Rapier: upper 16 bits membership, lower 16 bits filter)
@@ -285,11 +286,11 @@ export function createWorld(renderer, opt = {}) {
 
   // ---------- the arena: ground, scenery and the surface of the strip (all rebuilt when the arena changes) ----------
   const free = (x, z) => Math.abs(x) > 19 && !(Math.abs(x - PIT.x) < 14 && Math.abs(z - PIT.z) < 14) && standsFree(x, z);
-  const placer = (grp, r, ground) => (mesh, n, sMin, sMax, spread, sink, colors, minX = 19) => {
+  const placer = (grp, r, ground, avoid) => (mesh, n, sMin, sMax, spread, sink, colors, minX = 19) => {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
     for (let i = 0; i < n; i++) {
       let x, z;
-      do { x = (r() - 0.5) * 2 * spread; z = -600 + r() * 2100; } while (!free(x, z) || Math.abs(x) < minX);
+      do { x = (r() - 0.5) * 2 * spread; z = -600 + r() * 2100; } while (!free(x, z) || Math.abs(x) < minX || (avoid && avoid(x, z)));
       const s = sMin + r() * (sMax - sMin);
       q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3));
       m.compose(new THREE.Vector3(x, (ground ? ground(x, z) : 0) - sink * s, z), q, new THREE.Vector3(s * (0.8 + r() * 0.4), s * (0.7 + r() * 0.5), s * (0.8 + r() * 0.4)));
@@ -335,7 +336,7 @@ export function createWorld(renderer, opt = {}) {
     }
 
     // mesas on the horizon, rocks, cacti and shrubs
-    const r = rng(21), mesas = [], place = placer(grp, r, onGrid(duneY));
+    const r = rng(21), mesas = [], place = placer(grp, r, onGrid(duneY), (x, z) => Math.abs(x - DINER.x) < 30 && Math.abs(z - DINER.z) < 44);
     const strata = ['#b4532d', '#c96d3c', '#dc8d55', '#a5462a', '#e3a46c', '#bf6236'].map(h => new THREE.Color(h));
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2 + r() * 0.3, dist = 1000 + r() * 900;
@@ -373,6 +374,11 @@ export function createWorld(renderer, opt = {}) {
     const shrubGeo = jitter(new THREE.IcosahedronGeometry(1, 0), 0.4, 9); shrubGeo.scale(1, 0.55, 1);
     const shrubs = new THREE.InstancedMesh(shrubGeo, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 280);
     place(shrubs, 280, 0.3, 0.95, 380, 0.15, ['#8d8a4c', '#7b7a44', '#a09a5a', '#6f7a3e']);
+    // the canyon: sandstone walls, hoodoos and the arch, kept off the field, the stands, the dust devil's patch,
+    // and the ground the tumbleweeds blow in from
+    const keepOut = (x, z, m) => !free(x, z) || Math.abs(x) < 40 + m || (x > 100 - m && x < 200 + m && z > 350 - m && z < 590 + m) ||
+      (x > -215 - m && x < -140 && LANES.some(([a, b]) => z > a - 10 - m && z < b + 10 + m)) || Math.hypot(x - ARCH.x, z - ARCH.z) < 60 + m;
+    dressing = buildCanyon(grp, { ground: onGrid(duneY), keepOut });
     life = buildDesertLife(grp, { ground: duneY, onPunt: p => { if (W.onWeed) W.onWeed(p); } });
   }
 
@@ -408,7 +414,7 @@ export function createWorld(renderer, opt = {}) {
   const snowY = onGrid(hillY);
 
   function snowy(grp) {
-    const r = rng(31), place = placer(grp, r, snowY);
+    const r = rng(31), place = placer(grp, r, snowY, (x, z) => !lodgeClear(x, z, 5) || !liftClear(x, z, 3));
     // snowfields: flat where we play, rolling hills further out that climb into the mountains
     {
       const geo = new THREE.PlaneGeometry(7000, 7000, 160, 160);
@@ -518,14 +524,14 @@ export function createWorld(renderer, opt = {}) {
     life = buildSnowLife(grp, { ground: snowY, bulbMat });
   }
 
-  let arenaGroup = null, city = null, life = null;
+  let arenaGroup = null, city = null, life = null, dressing = null;
   function buildArena(id) {
     if (arenaGroup) {
       scene.remove(arenaGroup);
       arenaGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); if (o.isInstancedMesh) o.dispose(); });
     }
     if (city) { city.dispose(); city = null; }
-    life = null;
+    life = null; dressing = null;
     arenaGroup = new THREE.Group(); scene.add(arenaGroup);
     if (id === 'snow') snowy(arenaGroup);
     else if (id === 'city') { city = buildCity(arenaGroup, { envScene, arenaTex, poles: POLES }); city.setHdr(W.hdr); }
@@ -773,6 +779,7 @@ export function createWorld(renderer, opt = {}) {
       skyMat.uniforms.uTime.value += dt;
       if (city) city.update(dt);
       if (life) life.update(dt, focus);
+      if (dressing) dressing.update(dt, focus);
       sun.position.copy(focus).addScaledVector(SUN_DIR, 180);
       sun.target.position.copy(focus); sun.target.updateMatrixWorld();
       if (snowfall.visible) {
@@ -800,6 +807,7 @@ export function createWorld(renderer, opt = {}) {
       if (T.flake) { const u = snowfall.material.uniforms; u.uCol.value.setRGB(T.flake[0], T.flake[1], T.flake[2]); u.uOp.value = T.flakeA; }
       if (city) city.setTime(T);
       if (life) life.setTime(T);
+      if (dressing) dressing.setTime(T);
       bakeEnv();
       W.time = TIME[name] ? name : 'day'; W.timeT = T;
       if (W.onTime) W.onTime(T);

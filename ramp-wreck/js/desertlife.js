@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.min.js';
 import { rng, merge } from './geo.js';
 
 // lanes across the field that miss the grandstands (they stand beside z 22..74, 150..198 and 330..370)
-const LANES = [[84, 142], [206, 322], [378, 620]];
+export const LANES = [[84, 142], [206, 322], [378, 620]];
 const X0 = -150, X1 = 150;
 
 // a tangle of bent twigs: thin arcs of torus at random tilts, a few shades of straw
@@ -51,7 +51,7 @@ function birdGeo() {
 
 // a swirling column of sand: a flared open cylinder whose streaks spiral up, faded at both ends
 const DEVIL_VS = /* glsl */`
-  uniform float uTime; varying vec2 vUv; varying float vH;
+  uniform float uTime; varying vec2 vUv; varying float vH; varying vec3 vN, vV;
   #include <fog_pars_vertex>
   void main() {
     vUv = uv; vH = uv.y;
@@ -59,11 +59,12 @@ const DEVIL_VS = /* glsl */`
     p.x += sin(uv.y * 3.2 + uTime * 0.9) * uv.y * uv.y * 4.0;
     p.z += cos(uv.y * 2.6 + uTime * 0.7) * uv.y * uv.y * 3.0;
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+    vN = normalMatrix * normal; vV = -mvPosition.xyz;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
 const DEVIL_FS = /* glsl */`
-  uniform float uTime; uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; varying float vH;
+  uniform float uTime; uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; varying float vH; varying vec3 vN, vV;
   #include <fog_pars_fragment>
   float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -73,6 +74,7 @@ const DEVIL_FS = /* glsl */`
     vec2 q = vec2(vUv.x * 8.0 + uTime * 1.3 - vUv.y * 5.0, vUv.y * 6.0 - uTime * 1.6);
     float n = vn(vec2(mod(q.x, 8.0), q.y)) * 0.65 + vn(vec2(mod(q.x * 2.0, 16.0), q.y * 2.1 + 3.0)) * 0.35;
     float a = (0.25 + 0.75 * smoothstep(0.3, 0.72, n)) * smoothstep(0.0, 0.05, vH) * (1.0 - smoothstep(0.42, 1.0, vH));
+    a *= smoothstep(0.0, 0.55, abs(dot(normalize(vN), normalize(vV)))); // soft at the sides, where we look through the edge
     gl_FragColor = vec4(uColor * (0.85 + 0.3 * n), a * uAlpha);
     #include <fog_fragment>
   }`;
