@@ -177,6 +177,14 @@ export class Props {
       p.mesh.instanceMatrix.needsUpdate = true;
     }
   }
+  // every prop straight from its body (after a replay has moved the meshes about)
+  syncAll() {
+    for (const p of this.list) {
+      if (!p.alive) p.mesh.setMatrixAt(p.i, _m.compose(_p.set(0, -50, 0), _q.identity(), _z));
+      else if (p.body) { const t = p.body.translation(), q = p.body.rotation(); p.mesh.setMatrixAt(p.i, _m.compose(_p.set(t.x, t.y, t.z), _q.set(q.x, q.y, q.z, q.w), _s)); }
+    }
+    for (const t in this.meshes) this.meshes[t].instanceMatrix.needsUpdate = true;
+  }
   remove(p, rw) {
     if (p.body) rw.removeRigidBody(p.body);
     p.body = null; p.alive = false;

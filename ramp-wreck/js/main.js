@@ -12,6 +12,7 @@ import { createUI } from './ui.js';
 import { createPost } from './post.js';
 import { setFlameHdr } from './car.js';
 import { createRings, planRings, RING_KICK } from './rings.js';
+import { createReplay } from './replay.js';
 
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -25,10 +26,11 @@ const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator
 const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
-let S, ui, renderer, camera, W, props, fx, rings, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
+let S, ui, renderer, camera, W, props, fx, rings, replay, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
 const _dbs = new THREE.Vector2();
 let state = 'boot', busy = false, time = 0, timeScale = 1, slowT = 0, run = null, previewId = null, garageAngle = 0.6;
 const input = { nitro: false, back: false, fwd: false, kNitro: false, kBack: false, kFwd: false };
+let engArgs = [false, 0, 0, 0, false, 0]; // the engine sound's settings this frame (the replay records them)
 const cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, orbit: 0, snap: true, mode: '' };
 let freeCam = null; // test hook
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _l = new THREE.Vector3(), _s = new THREE.Vector3(), _f = new THREE.Vector3(), _ax = new THREE.Vector3(), _sd = new THREE.Vector3();
@@ -87,7 +89,32 @@ const H = {
     return true;
   },
   previewCar(id, pid) { previewId = id; if (state === 'garage') showGarageCar(id || S.car, pid); },
+  // the crash again, TV style
+  async replay() {
+    if (busy || state !== 'results' || !replay.ready()) return;
+    busy = true;
+    SND.play.click();
+    ui.fade(true); await sleep(240);
+    if (state !== 'results' || !replay.start()) { ui.fade(false); busy = false; return; }
+    slowT = 0; timeScale = 1; popQ.length = 0;
+    state = 'replay'; ui.show('replay'); SND.setDuck(0.55);
+    ui.fade(false);
+    busy = false;
+  },
+  skipReplay() { if (state === 'replay') endReplay(); },
 };
+
+async function endReplay() {
+  if (busy || state !== 'replay') return;
+  busy = true;
+  ui.fade(true); await sleep(240);
+  replay.finish();
+  timeScale = 1; slowT = 0; popQ.length = 0;
+  state = 'results'; ui.show('results'); SND.setDuck(1);
+  cam.snap = true;
+  ui.fade(false);
+  busy = false;
+}
 
 const paintOf = id => (S.paint && S.paint[id]) || 'stock';
 function showGarageCar(id, pid = paintOf(id)) {
@@ -124,7 +151,8 @@ async function startRun() {
   W.scene.add(car.group);
   car.startRails(W.track, S.up);
   rings.build(planRings(W.track, car, S.up));
-  run = { t: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, prevP: null };
+  replay.begin(car, props, rings);
+  run = { t: 0, simT: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, prevP: null };
   slowT = 0; timeScale = 1; popQ.length = 0;
   state = 'countdown'; ui.show('countdown');
   cam.snap = true; camera.clearViewOffset();
@@ -145,7 +173,7 @@ async function toGarage() {
   ui.fade(true); await sleep(260);
   freeWorld();
   if (car) { car.dispose(); car = null; }
-  fx.clear(); props.reset(); rings.clear();
+  fx.clear(); props.reset(); rings.clear(); replay.clear();
   state = 'garage'; ui.show('garage'); ui.render(S);
   showGarageCar(previewId || S.car);
   cam.snap = true;
@@ -171,6 +199,7 @@ function runCash() {
 
 function finishRun() {
   state = 'results';
+  replay.setRec(false);
   const dist = Math.max(0, Math.round(run.landed ? run.landZ : car.maxZ));
   const tumble = run.landed ? Math.round(Math.max(0, car.maxZ - run.landZ)) : 0;
   const c = car.flipCount, flips = c.back + c.front, dmg = Math.round(car.damage);
@@ -207,7 +236,7 @@ function finishRun() {
   const mults = [];
   if (carMult !== 1) mults.push(`${carById(S.car).name} ×${carMult}`);
   if (spon !== 1) mults.push(`Sponsors ×${spon.toFixed(2)}`);
-  ui.results({ title, sub: record ? 'NEW RECORD!' : `Best ${Math.round(S.best)} m`, record, dist, rows, mults, total });
+  ui.results({ title, sub: record ? 'NEW RECORD!' : `Best ${Math.round(S.best)} m`, record, dist, rows, mults, total, replay: replay.ready(), big: dmg >= 55 || record || car.ejected || run.strikes > 0 || run.booms > 0 });
   ui.show('results'); ui.hint('');
   if (record) SND.play.record();
   SND.setDuck(1);
@@ -378,10 +407,11 @@ function updateRun(dt) {
     run.countdown -= dt;
     const n = Math.ceil(run.countdown);
     if (n < run.beep && n >= 1) { run.beep = n; ui.countdown(n); SND.play.beep(false); }
-    if (run.countdown <= 0) { state = 'run'; ui.show('run'); ui.countdown(0); SND.play.beep(true); }
+    if (run.countdown <= 0) { state = 'run'; ui.show('run'); ui.countdown(0); SND.play.beep(true); replay.setRec(true); }
     stepPhysics(dt, { lean: 0, nitro: false });
   } else {
-    run.t += dt;
+    run.t += dt; run.simT += dt * timeScale;
+    replay.now(run.simT);
     stepPhysics(dt, inp);
   }
   handleEvents();
@@ -411,6 +441,7 @@ function updateRun(dt) {
     if (run.endT === null && (run.forceEnd || (car.touched && run.restT > 1.3) || run.sinceLand > 13 || run.sinceLaunch > 40)) run.endT = 0;
     if (run.endT !== null) { run.endT += dt; if (run.endT > (run.forceEnd ? 0.15 : 1.1)) finishRun(); }
   }
+  if (state === 'run') replay.sample(engArgs, run.launched, car.touched);
   ui.speedFx(state === 'run' ? clamp((car.speed - 28) / 45, 0, 1) * (car.touched ? 0 : 1) : 0, run.boostK, run.hurt);
   ui.hud({
     dist: run.landed ? run.landZ : Math.max(0, car.group.position.z), landed: run.landed, speed: car.speed, dmg: car.damage,
@@ -425,6 +456,7 @@ function gearRpm(f) {
   return 0.3 + 0.7 * clamp((f - g[i]) / (g[i + 1] - g[i]), 0, 1);
 }
 function engineSound(dt) {
+  if (state === 'replay') { SND.engineUpdate(...replay.engine()); return; }
   if (!car || state === 'garage' || state === 'boot') { SND.engineUpdate(false, 0, 0, 0, false, 0); return; }
   let on = true, rpm, thr = 0;
   const nit = input.nitro || input.kNitro;
@@ -437,6 +469,7 @@ function engineSound(dt) {
     on = !(car.touched && car.damage > 65) && state !== 'results';
   }
   if (car.mode === 'rails') run.rpm = rpm;
+  engArgs = [on, rpm, thr, car.speed, car.boosting, car.scrape];
   SND.engineUpdate(on, rpm, thr, car.speed, car.boosting, car.scrape);
 }
 
@@ -444,6 +477,13 @@ function engineSound(dt) {
 function updateCamera(dt) {
   let fov = 55, k = 5;
   const aspect = innerWidth / innerHeight, portrait = aspect < 1;
+  if (state === 'replay') {
+    const c = replay.camera(dt, aspect);
+    camera.clearViewOffset();
+    camera.position.copy(c.pos).addScaledVector(fx.shakeOffset(_s), 0.7); camera.lookAt(c.look);
+    camera.fov = c.fov; camera.updateProjectionMatrix();
+    return;
+  }
   if (freeCam) { // test hook: a fixed camera for close-up renders
     camera.clearViewOffset(); camera.position.copy(freeCam.pos); camera.lookAt(freeCam.look);
     camera.fov = freeCam.fov || 40; camera.updateProjectionMatrix(); return;
@@ -561,6 +601,11 @@ function frame(now) {
     if (!freeCam) W.turntable.rotation.y += dt * 0.35;
     parkOnTurntable();
   } else if ((state === 'countdown' || state === 'run') && car && rw) updateRun(dt);
+  else if (state === 'replay') {
+    const r = replay.step(dt);
+    timeScale = r.rate; ui.replaySlow(replay.slow);
+    if (r.done) endReplay();
+  }
   else if (state === 'results' && car && rw) {
     stepPhysics(dt, { lean: 0, nitro: false }); car.events.length = 0; car.sync(dt); props.sync();
   }
@@ -605,6 +650,7 @@ async function start(hot) {
     pitDecor(W.pit);
     fx = new FX(W.scene, (z, x) => W.heightAt(z, x));
     rings = createRings(W.scene);
+    replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x) });
     setBloom(!/[?&]nobloom/.test(location.search));
     bestFlag = makeBestFlag(); W.scene.add(bestFlag); placeBestFlag();
     showGarageCar(S.car);
@@ -644,8 +690,10 @@ const KEYS = { ArrowLeft: 'kBack', KeyA: 'kBack', ArrowRight: 'kFwd', KeyD: 'kFw
 addEventListener('keydown', e => {
   if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); return; }
   if (e.repeat) return;
+  if (state === 'replay') { if (e.code === 'Enter' || e.code === 'Escape' || e.code === 'Space') H.skipReplay(); return; }
   if (e.code === 'Enter') { if (state === 'garage') H.drive(); else if (state === 'results') H.again(); }
   if (e.code === 'Escape') { if (state === 'results') H.garage(); else H.endRun(); }
+  if (e.code === 'KeyR' && state === 'results') H.replay();
 });
 addEventListener('keyup', e => { if (KEYS[e.code]) input[KEYS[e.code]] = false; });
 addEventListener('blur', () => { for (const k in input) input[k] = false; });
@@ -654,7 +702,7 @@ addEventListener('blur', () => { for (const k in input) input[k] = false; });
 window.__rw = {
   get state() { return state; }, get car() { return car; }, get run() { return run; }, get S() { return S; }, get W() { return W; }, get props() { return props; },
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
-  get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
+  get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
   cheer: k => W.stands.cheer(k), setTime: t => W.setTime(t),
   info: () => { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs.length, pr: renderer.getPixelRatio() }; },

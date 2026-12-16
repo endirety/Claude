@@ -10,7 +10,7 @@ const hash = i => (((i * 2654435761) >>> 0) % 10007) / 10007;
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const X = new THREE.Vector3(1, 0, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
-const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qw = new THREE.Quaternion();
 const _up = new THREE.Vector3(), _fw = new THREE.Vector3(), _rt = new THREE.Vector3();
 const QZ90 = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 
@@ -357,7 +357,7 @@ export class Car {
     this.s = 0; this.v = 0; this.fuel = 0; this.touched = false; this.launched = false; this.air = false; this.airTime = 0; this.lastHit = 9;
     this.pitchAcc = 0; this.rollAcc = 0; this.flipsThisAir = 0; this.rollsThisAir = 0; this.sinceLaunch = 0; this.flipCount = { back: 0, front: 0, roll: 0 };
     this.speed = 0; this.maxZ = 0; this.landZ = null; this.pv = { x: 0, y: 0, z: 0 }; this.grounded = 0; this.scrape = 0;
-    this.ray = null; this.cleanT = -1;
+    this.ray = null; this.cleanT = -1; this.log = null; // log: set by the replay recorder
   }
 
   mat(m) { this.mats.push(m); return m; }
@@ -847,6 +847,7 @@ export class Car {
       if ((roofGone && dv > 6) || (this.glassBroken && dv > 22) || (this.damage >= 92 && dv > 9)) this.eject();
     }
     this.events.push({ type: 'impact', dv, pos: wp, roof: roofHit });
+    if (this.log) this.log('hit', dv);
   }
   partPos(part, out) {
     if (part.kind === 'wheel') return out.set(part.wheel.x, part.wheel.ya - part.wheel.l, part.wheel.z);
@@ -855,6 +856,7 @@ export class Car {
   }
 
   dent(p, dir, amount, radius) {
+    if (this.log) this.log('dent', p.clone(), dir.clone(), amount, radius);
     const r2 = radius * radius, maxD = 0.46;
     for (const g of this.deform) {
       const pos = g.attributes.position.array, rest = g.userData.rest, col = g.attributes.color ? g.attributes.color.array : null;
@@ -878,6 +880,7 @@ export class Car {
     g.attributes.color.needsUpdate = true;
   }
   breakGlass() {
+    if (this.log) this.log('glass');
     this.glassBroken = true; this.glass.visible = false;
     for (const p of this.parts) if (p.kind === 'light' && !p.off && Math.random() < 0.5) this.detach(p);
     this.events.push({ type: 'glass', pos: this.root.localToWorld(new THREE.Vector3(0, this.F.hh + this.F.ch * 0.5, (this.F.z0 + this.F.z1) / 2)) });
@@ -886,29 +889,15 @@ export class Car {
   detach(part) {
     if (part.off) return;
     part.off = true;
+    if (this.log) this.log('detach', this.parts.indexOf(part));
     const obj = part.obj, rw = this.rw, R = this.R;
-    if (part.kind === 'light') { obj.visible = false; this.events.push({ type: 'glass', small: true, pos: obj.getWorldPosition(new THREE.Vector3()) }); return; }
+    if (part.kind === 'light') { this.events.push({ type: 'glass', small: true, pos: obj.getWorldPosition(new THREE.Vector3()) }); this.looseVisual(part); return; }
+    if (part.kind === 'wheel') { const w = part.wheel; if (w.col && rw) { rw.removeCollider(w.col, true); w.col = null; } }
+    const { pos, quat } = this.looseVisual(part);
     let half;
-    if (part.kind === 'patch') {
-      const g = obj.geometry; g.computeBoundingBox();
-      const c = g.boundingBox.getCenter(new THREE.Vector3()), sz = g.boundingBox.getSize(new THREE.Vector3());
-      g.translate(-c.x, -c.y, -c.z); obj.position.add(c);
-      for (const ch of obj.children) ch.position.sub(c);
-      this.deform = this.deform.filter(x => x !== g);
-      g.computeVertexNormals();
-      half = [Math.max(0.03, sz.x / 2), Math.max(0.03, sz.y / 2), Math.max(0.03, sz.z / 2)];
-    } else if (part.kind === 'wheel') {
-      const w = part.wheel; w.off = true; w.contact = false;
-      w.pivot.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(X, w.ang)); w.spinner.rotation.x = 0;
-      if (w.col && rw) { rw.removeCollider(w.col, true); w.col = null; }
-      half = [this.tireW / 2, this.S.r, this.S.r];
-    } else half = part.half || [0.1, 0.1, 0.1];
-    obj.updateWorldMatrix(true, true);
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
-    obj.matrixWorld.decompose(pos, quat, scl);
-    obj.parent.remove(obj); this.scene.add(obj);
-    obj.position.copy(pos); obj.quaternion.copy(quat);
-    if (part.hole) part.hole();
+    if (part.kind === 'patch') { const sz = part.home.sz; half = [Math.max(0.03, sz.x / 2), Math.max(0.03, sz.y / 2), Math.max(0.03, sz.z / 2)]; }
+    else if (part.kind === 'wheel') half = [this.tireW / 2, this.S.r, this.S.r];
+    else half = part.half || [0.1, 0.1, 0.1];
     this.events.push({ type: 'part', name: part.name, pos: pos.clone() });
     if (!rw || !this.rb) { this.debris.push({ obj, body: null }); return; }
     const lv = this.rb.velocityAtPoint({ x: pos.x, y: pos.y, z: pos.z });
@@ -923,10 +912,51 @@ export class Car {
     rw.createCollider(C, b);
     this.debris.push({ obj, body: b });
   }
+  // the mesh side of a part coming off: unhooked from the car and left in the world where it was.
+  // The replay runs this again; refit() undoes it.
+  looseVisual(part) {
+    const obj = part.obj;
+    if (part.kind === 'light') { obj.visible = false; return null; }
+    const home = part.home || (part.home = { parent: obj.parent, pos: obj.position.clone(), quat: obj.quaternion.clone(), c: null, sz: null });
+    if (part.kind === 'patch') {
+      const g = obj.geometry;
+      if (!home.c) { g.computeBoundingBox(); home.c = g.boundingBox.getCenter(new THREE.Vector3()); home.sz = g.boundingBox.getSize(new THREE.Vector3()); }
+      const c = home.c;
+      g.translate(-c.x, -c.y, -c.z); obj.position.add(c);
+      for (const ch of obj.children) ch.position.sub(c);
+      this.deform = this.deform.filter(x => x !== g);
+      g.computeVertexNormals();
+    } else if (part.kind === 'wheel') {
+      const w = part.wheel; w.off = true; w.contact = false;
+      w.pivot.quaternion.multiply(_qw.setFromAxisAngle(X, w.ang)); w.spinner.rotation.x = 0;
+    }
+    obj.updateWorldMatrix(true, true);
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+    obj.matrixWorld.decompose(pos, quat, scl);
+    obj.parent.remove(obj); this.scene.add(obj);
+    obj.position.copy(pos); obj.quaternion.copy(quat);
+    if (part.hole) part.hole();
+    return { pos, quat };
+  }
+  // put a loose part back where it came from (the replay rewinds the crash)
+  refit(part) {
+    const obj = part.obj, home = part.home;
+    if (part.kind === 'light') { obj.visible = true; return; }
+    if (!home) return;
+    if (obj.parent) obj.parent.remove(obj);
+    home.parent.add(obj); obj.position.copy(home.pos); obj.quaternion.copy(home.quat);
+    if (part.kind === 'patch') {
+      const g = obj.geometry, c = home.c;
+      g.translate(c.x, c.y, c.z);
+      for (const ch of obj.children) ch.position.add(c);
+      if (!this.deform.includes(g)) this.deform.push(g);
+    } else if (part.kind === 'wheel') part.wheel.off = false;
+  }
 
   eject() {
     if (this.ejected || !this.rb) return;
     this.ejected = true; this.seated.visible = false;
+    if (this.log) this.log('eject');
     const rw = this.rw, R = this.R, base = this.seated.getWorldPosition(new THREE.Vector3());
     base.y = Math.max(base.y, 0.9);
     const lv = this.rb.velocityAtPoint({ x: base.x, y: base.y, z: base.z });

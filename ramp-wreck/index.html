@@ -207,6 +207,26 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .btns button { flex: 1; }
 .ghost { height: 60px; border-radius: 17px; font-family: 'Lilita One', Impact, sans-serif; font-size: 24px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .15); }
 .ghost:active { transform: translateY(2px); }
+/* replay button between Garage and Again: icon over a small label */
+.btns .rpbtn { flex: none; width: 64px; display: grid; place-items: center; align-content: center; gap: 1px; padding: 0; color: #fff; }
+.rpbtn svg { width: 26px; height: 26px; fill: currentColor; }
+.rpbtn span { font-family: Barlow, sans-serif; font-weight: 800; font-size: 9.5px; letter-spacing: 1px; opacity: .85; }
+.rpbtn.glow { border-color: rgba(255, 210, 63, .6); color: var(--cash); animation: rpglow 1.6s ease-in-out 1.2s infinite; }
+@keyframes rpglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0); } 50% { box-shadow: 0 0 0 5px rgba(255, 210, 63, .18), 0 0 18px rgba(255, 210, 63, .35); } }
+/* replay: TV letterbox with a REPLAY badge; tap anywhere to skip */
+#replay { pointer-events: auto; z-index: 5; }
+#replay .lb { position: absolute; left: 0; right: 0; height: 10vh; min-height: 44px; background: #050407; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 calc(18px + var(--sar)) 0 calc(18px + var(--sal)); transition: transform .5s cubic-bezier(.2, .9, .3, 1); pointer-events: none; }
+#replay .lb.top { top: 0; height: calc(10vh + var(--sat)); padding-top: var(--sat); transform: translateY(-100%); }
+#replay .lb.bot { bottom: 0; height: calc(10vh + var(--sab)); padding-bottom: var(--sab); transform: translateY(100%); }
+#replay.on .lb { transform: none; }
+.rpbadge { display: flex; align-items: center; gap: 9px; font-family: 'Lilita One', Impact, sans-serif; font-size: 22px; letter-spacing: 2.5px; padding: 4px 12px 3px 10px; border-radius: 8px;
+  background: linear-gradient(135deg, #ff4a1c, #d81c3c); box-shadow: 0 3px 14px rgba(255, 60, 30, .35); transform: skewX(-8deg); }
+.rpbadge i { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: recdot 1s steps(2, jump-none) infinite; }
+@keyframes recdot { 50% { opacity: .2; } }
+.rpslow { font-family: 'Lilita One', Impact, sans-serif; font-size: 18px; letter-spacing: 3px; color: var(--cash); opacity: 0; transform: translateX(-12px); transition: opacity .3s, transform .3s; }
+.rpslow.on { opacity: 1; transform: none; }
+.rpskip { font-weight: 800; font-size: 12px; letter-spacing: 1.5px; color: rgba(255, 255, 255, .55); text-transform: uppercase; }
 
 #pops { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .pop { position: absolute; left: 0; top: 0; font-family: 'Lilita One', Impact, sans-serif; font-size: 25px; color: var(--cash); white-space: nowrap; will-change: transform, opacity;
@@ -318,8 +338,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
     <div class="rows" id="rRows"></div>
     <div class="mults" id="rMul"></div>
     <div class="total"><span>TOTAL</span><b id="rTotal">$0</b></div>
-    <div class="btns"><button id="bGarage" class="ghost">Garage</button><button id="bAgain" class="drive">AGAIN</button></div>
+    <div class="btns"><button id="bGarage" class="ghost">Garage</button><button id="bReplay" class="ghost rpbtn" aria-label="Watch the replay"></button><button id="bAgain" class="drive">AGAIN</button></div>
   </div>
+</div>
+
+<div id="replay" class="screen hidden">
+  <div class="lb top"><div class="rpbadge"><i></i>REPLAY</div></div>
+  <div class="lb bot"><span class="rpslow" id="rpSlow">SLOW MOTION</span><span class="rpskip">Tap to skip</span></div>
 </div>
 
 <div id="pops"></div>

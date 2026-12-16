@@ -32,6 +32,7 @@ export const ICON = {
   goal_rings: svg('<circle cx="12" cy="12" r="7.6" fill="none" stroke="#fff" stroke-width="3.2"/><path d="M1.8 12h4.4M17.8 12h4.4" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>'),
   goal_gold: svg('<circle cx="12" cy="12" r="8.4" fill="none" stroke="#fff" stroke-width="2.8"/><path d="M12 6.9l1.5 3.1 3.4.5-2.5 2.4.6 3.4L12 14.7l-3 1.6.6-3.4-2.5-2.4 3.4-.5z"/>'),
   goal_land: svg('<path d="M3 14l2.2-5h13.6L21 14v4H3z"/><circle cx="7.5" cy="18" r="2.6" fill="#0007"/><circle cx="16.5" cy="18" r="2.6" fill="#0007"/>'),
+  replay: svg('<path d="M4.6 13.2a7.6 7.6 0 1 0 2.3-6.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.2 3.6l.6 6.4 6.1-1.9z"/><path d="M10.4 9.3v6.4l5.2-3.2z"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
 
@@ -94,6 +95,7 @@ export function createUI(h) {
     bGarage: $('bGarage'), bAgain: $('bAgain'), flash: $('flash'), fade: $('fade'),
     goalList: $('goalList'), goal: $('goal'), goalTxt: $('goalTxt'), goalCash: $('goalCash'),
     vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'), paintBox: $('paintBox'),
+    replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
@@ -109,6 +111,7 @@ export function createUI(h) {
   el.bBack.innerHTML = ICON.back + '<span>BACK</span>';
   el.bFwd.innerHTML = ICON.fwd + '<span>FWD</span>';
   el.bNitro.insertAdjacentHTML('afterbegin', ICON.nitro);
+  el.bReplay.innerHTML = ICON.replay + '<span>REPLAY</span>';
 
   const tap = (b, fn) => b.addEventListener('click', e => { e.preventDefault(); fn(); });
   const deny = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); };
@@ -123,6 +126,8 @@ export function createUI(h) {
   tap(el.bEnd, () => h.endRun());
   tap(el.bGarage, () => h.garage());
   tap(el.bAgain, () => h.again());
+  tap(el.bReplay, () => h.replay());
+  el.replay.addEventListener('pointerdown', e => { e.preventDefault(); h.skipReplay(); });
   // swipe between cars
   let sx = null;
   el.carView.addEventListener('pointerdown', e => { sx = e.clientX; });
@@ -210,10 +215,14 @@ export function createUI(h) {
       el.garage.classList.toggle('hidden', state !== 'garage');
       el.hud.classList.toggle('hidden', state !== 'run' && state !== 'countdown');
       el.results.classList.toggle('hidden', state !== 'results');
+      // replay: letterbox bars slide in once the overlay is showing
+      el.replay.classList.toggle('hidden', state !== 'replay');
+      if (state === 'replay') { el.rpSlow.classList.remove('on'); requestAnimationFrame(() => requestAnimationFrame(() => el.replay.classList.add('on'))); }
+      else el.replay.classList.remove('on');
       if (state !== 'countdown') el.count.classList.add('hidden');
       if (state === 'garage') { tab = tab || 'up'; render(); }
       if (state === 'countdown') { el.bEnd.classList.add('hidden'); el.trick.className = 'trick'; el.goal.classList.remove('show'); }
-      el.vig.classList.toggle('on', state === 'run' || state === 'countdown' || state === 'results');
+      el.vig.classList.toggle('on', state === 'run' || state === 'countdown' || state === 'results' || state === 'replay');
       if (state !== 'run') this.speedFx(0, 0, 0);
     },
     // speed lines (0..1), nitro glow (0..1) and red hit flash (0..1)
@@ -263,6 +272,7 @@ export function createUI(h) {
     hint(txt) { el.hint.textContent = txt || ''; el.hint.classList.toggle('hidden', !txt); },
     flash(a = 0.6) { el.flash.style.transition = 'none'; el.flash.style.opacity = a; void el.flash.offsetWidth; el.flash.style.transition = 'opacity .5s'; el.flash.style.opacity = 0; },
     fade(on) { el.fade.classList.toggle('on', on); },
+    replaySlow(on) { if (on !== el.rpSlow.classList.contains('on')) el.rpSlow.classList.toggle('on', on); },
     results(r) {
       el.rTitle.textContent = r.title; el.rSub.textContent = r.sub || '';
       el.results.classList.toggle('record', !!r.record);
@@ -273,6 +283,8 @@ export function createUI(h) {
       el.rMul.innerHTML = r.mults.map(m => `<span>${m}</span>`).join('');
       requestAnimationFrame(moreRows);
       el.rTotal.textContent = '$0';
+      el.bReplay.classList.toggle('hidden', !r.replay);
+      el.bReplay.classList.toggle('glow', !!r.big);
       if (r.record) confettiRain();
       const t0 = performance.now(), dur = 1300 + Math.min(900, r.total * 2);
       let lastTick = 0;
