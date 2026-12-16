@@ -46,9 +46,38 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #load { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 42%, #3d2331, #120e16 72%); transition: opacity .6s; }
 #load.gone { opacity: 0; pointer-events: none; }
 #load .logo { font-size: 66px; transform: rotate(-4deg); transform-origin: center; text-align: center; }
-.lbar { width: 220px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .12); margin: 30px auto 12px; overflow: hidden; }
+/* a little car jumps off a ramp and crashes, over and over, while the game downloads */
+#lsvg { display: block; width: 290px; height: 158px; margin: 14px auto 0; overflow: visible; }
+#lsvg .car { animation: lfly 2.6s cubic-bezier(.3, .1, .6, 1) infinite; }
+#lsvg .lines { animation: llines 2.6s linear infinite; }
+#lsvg .boom { transform-box: fill-box; transform-origin: center; animation: lboom 2.6s ease-out infinite; }
+#lsvg .wheel { transform-box: fill-box; transform-origin: center; animation: lspin .35s linear infinite; }
+@keyframes lfly {
+  0% { transform: translate(22px, 101px) rotate(-14deg); opacity: 0; }
+  5% { opacity: 1; }
+  16% { transform: translate(60px, 82px) rotate(-30deg); }
+  24% { transform: translate(84px, 52px) rotate(-32deg); }
+  40% { transform: translate(128px, 24px) rotate(-10deg); }
+  54% { transform: translate(166px, 30px) rotate(50deg); }
+  66% { transform: translate(196px, 66px) rotate(200deg); }
+  74% { transform: translate(212px, 99px) rotate(262deg); }
+  78% { transform: translate(214px, 103px) rotate(268deg) scale(1.12, .8); }
+  84% { transform: translate(216px, 103px) rotate(270deg); opacity: 1; }
+  96%, 100% { transform: translate(216px, 103px) rotate(270deg); opacity: 0; }
+}
+@keyframes llines { 0%, 12% { opacity: 0; } 22%, 50% { opacity: .9; } 62%, 100% { opacity: 0; } }
+@keyframes lboom { 0%, 73% { transform: scale(0); opacity: 0; } 77% { transform: scale(1.25); opacity: 1; } 86% { transform: scale(1); opacity: 1; } 96%, 100% { transform: scale(1.1); opacity: 0; } }
+@keyframes lspin { to { transform: rotate(360deg); } }
+.lbar { width: 220px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .12); margin: 14px auto 12px; overflow: hidden; }
 .lbar i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--acc), var(--cash)); transition: width .35s; }
+.lbar.ind i { width: 32%; animation: lind 1.15s ease-in-out infinite alternate; } /* downloading: no numbers yet */
+@keyframes lind { from { transform: translateX(-20%); } to { transform: translateX(240%); } }
 #loadTxt { text-align: center; color: var(--dim); font-weight: 600; font-size: 14px; max-width: 80vw; }
+#loadTip { text-align: center; color: #f3e6d6; font-weight: 600; font-size: 14px; max-width: 290px; margin: 26px auto 0; min-height: 40px; line-height: 1.4; transition: opacity .25s; }
+#loadTip b { color: var(--cash); font-weight: 800; }
+#loadTip .t { color: var(--cash); font-weight: 800; letter-spacing: .5px; margin-right: 6px; }
+@media (max-height: 520px) { #lsvg { height: 96px; margin-top: 4px; } #load .logo { font-size: 46px; } #loadTip { margin-top: 10px; } }
+@media (prefers-reduced-motion: reduce) { #lsvg .car, #lsvg .lines, #lsvg .boom, #lsvg .wheel, .lbar.ind i { animation: none; } }
 #load.err #loadTxt { color: #ff9b8a; }
 
 /* garage */
@@ -480,7 +509,32 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 <div id="pops"></div>
 <div id="flash"></div>
 <div id="fade"></div>
-<div id="load"><div><div class="logo">RAMP<span>WRECK</span></div><div class="lbar"><i id="loadBar"></i></div><div id="loadTxt">Loading…</div></div></div>
+<div id="load"><div><div class="logo">RAMP<span>WRECK</span></div><svg id="lsvg" viewBox="0 0 250 136" aria-hidden="true">
+  <path d="M0 122 H250" stroke="rgba(255,255,255,.14)" stroke-width="2"/>
+  <path d="M4 122 V112 Q46 110 78 76 V122 Z" fill="#1d1a22" stroke="#0c0a0e" stroke-width="2"/>
+  <path d="M4 112 Q46 110 78 76" fill="none" stroke="#ffc21a" stroke-width="5" stroke-dasharray="7 6"/>
+  <g transform="translate(214 104)"><g class="boom"><path d="M0 -22 L6 -8 L21 -12 L11 0 L22 11 L6 9 L2 24 L-5 10 L-20 16 L-11 2 L-24 -6 L-8 -7 Z" fill="#fff4c9" stroke="#ffb51a" stroke-width="3" stroke-linejoin="round"/></g></g>
+  <g class="car">
+    <g class="lines" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M-30 -6 H-46"/><path d="M-30 1 H-52"/><path d="M-32 8 H-44"/></g>
+    <path d="M-24 6 V-3 Q-24 -8 -18 -8 H-11 L-5 -16 Q-3 -18 1 -18 H11 Q14 -18 16 -15 L21 -8 H22 Q26 -7 26 -2 V6 Z" fill="#ffc21a" stroke="#141216" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M-3 -14 L-7 -9 H4 V-14 Z M8 -14 V-9 H17 L14 -14 Z" fill="#6fd0ff"/>
+    <path d="M-23 0 H25" stroke="#e3241b" stroke-width="3"/>
+    <g transform="translate(-13 7)"><g class="wheel"><circle r="6" fill="#141216"/><path d="M-3 0 H3 M0 -3 V3" stroke="#d9dde3" stroke-width="2"/></g></g>
+    <g transform="translate(15 7)"><g class="wheel"><circle r="6" fill="#141216"/><path d="M-3 0 H3 M0 -3 V3" stroke="#d9dde3" stroke-width="2"/></g></g>
+  </g>
+</svg><div class="lbar ind"><i id="loadBar"></i></div><div id="loadTxt">Loading…</div><div id="loadTip"></div></div></div>
+<script>
+// tips while the game downloads (plain script: it runs before the game's modules arrive)
+(function () {
+  var tips = ['Hold <b>NITRO</b> all the way to the lip for the biggest jumps.', 'Flip in the air with the round buttons: every flip pays.',
+    'Land on the red and white <b>TARGET</b> for a bonus. The yellow middle pays more!', 'Bigger ramps mean bigger jumps and bigger crashes. Bigger cash!',
+    'Knock down all ten bowling pins for a <b>STRIKE</b>.', 'Fly through the rings for cash and a speed kick.', 'Jump 120 m to open a new arena.',
+    'Watch the <b>REPLAY</b> after a crash, in slow motion.', 'Boosts like the roof rocket last one run. Use them wisely!'];
+  var el = document.getElementById('loadTip'), i = Math.floor(Math.random() * tips.length);
+  function next() { el.style.opacity = 0; setTimeout(function () { el.innerHTML = '<span class="t">TIP</span>' + tips[i++ % tips.length]; el.style.opacity = 1; }, 250); }
+  next(); window.__tips = setInterval(next, 3400);
+})();
+</script>
 
 <script type="module" src="js/main.js"></script>
 </body>

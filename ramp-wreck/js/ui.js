@@ -342,8 +342,8 @@ export function createUI(h) {
   let trickT = null, countT = null, goalT = null;
   return {
     el,
-    loading(f, txt) { el.loadBar.style.width = `${Math.round(f * 100)}%`; if (txt) el.loadTxt.textContent = txt; },
-    hideLoading() { el.load.classList.add('gone'); setTimeout(() => el.load.remove(), 700); },
+    loading(f, txt) { el.loadBar.parentNode.classList.remove('ind'); el.loadBar.style.width = `${Math.round(f * 100)}%`; if (txt) el.loadTxt.textContent = txt; },
+    hideLoading() { el.load.classList.add('gone'); setTimeout(() => { el.load.remove(); clearInterval(window.__tips); }, 700); },
     loadError(msg) { el.loadTxt.textContent = msg; el.load.classList.add('err'); },
     show(state) {
       el.garage.classList.toggle('hidden', state !== 'garage');
