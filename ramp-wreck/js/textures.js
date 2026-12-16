@@ -305,6 +305,19 @@ export const barrier = () => make(512, 64, (g, w, h) => {
   g.fillStyle = grd; g.fillRect(0, h * 0.55, w, h * 0.45); // road grime at the foot
   g.fillStyle = 'rgba(20,20,20,.75)'; g.fillRect(0, 0, 3, h); g.fillRect(256, 0, 3, h); // joints between the blocks
 });
+// a cast-iron manhole cover seen from above: a rim, a diamond grip pattern and two pry holes (mapped onto a disc)
+export const manhole = () => make(128, 128, (g, w, h) => {
+  g.fillStyle = '#2e3034'; g.fillRect(0, 0, w, h);
+  g.save(); g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.clip();
+  g.fillStyle = '#55585e'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#7a7e85'; g.lineWidth = 3;
+  for (let k = -128; k < 256; k += 12) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 128, 128); g.stroke(); g.beginPath(); g.moveTo(k + 128, 0); g.lineTo(k, 128); g.stroke(); }
+  g.restore();
+  g.lineWidth = 7; g.strokeStyle = '#6b6e74'; g.beginPath(); g.arc(64, 64, 55, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 2; g.strokeStyle = '#1d1e21'; g.beginPath(); g.arc(64, 64, 61, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#16171a'; for (const x of [42, 86]) { g.beginPath(); g.ellipse(x, 64, 5, 3, 0, 0, Math.PI * 2); g.fill(); }
+  speckle(g, w, h, 300, ['rgba(0,0,0,.35)', 'rgba(160,110,70,.35)'], 0.5, 1.6, 0.6, 71); // grime and rust
+});
 // a cardboard box: kraft paper, packing tape over the top, FRAGILE stamps and this-way-up arrows
 export const cardboard = () => make(256, 256, (g, w, h) => {
   g.fillStyle = '#b8874f'; g.fillRect(0, 0, w, h);

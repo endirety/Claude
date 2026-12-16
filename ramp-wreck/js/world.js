@@ -190,13 +190,13 @@ const TIME_SNOW = {
 const TIME_CITY = {
   day: { sun: [0.4, 0.6, -0.7], sunCol: '#fff2e2', sunI: 2.7, top: '#2f66c2', mid: '#86b3e3', hor: '#d9e3ec', gnd: '#8f949c', disk: '#fff6e6', halo: 1, cloud: [0.96, 0.96, 0.97], stars: 0,
     hemiSky: '#d6e4ff', hemiGnd: '#8a8f98', hemiI: 0.95, fog: '#c9d4df', fogNear: 300, fogFar: 2600, env: 0.7, exp: 1.0, lamps: 0, boards: 0,
-    win: 0, dark: 1, neon: 0.9, lampGlow: 0.35, pool: 0, board: 0.05, ring: '#9aa8b8', ringLit: 0 },
+    win: 0, dark: 1, neon: 0.9, lampGlow: 0.35, pool: 0, board: 0.05, ring: '#9aa8b8', ringLit: 0, steam: '#f1f3f6', steamA: 0.55 },
   dusk: { sun: [0.5, 0.13, 0.86], sunCol: '#ffa878', sunI: 3.0, top: '#1d2266', mid: '#b4527e', hor: '#ff9a6a', gnd: '#5a4050', disk: '#ffcf9a', halo: 1.3, cloud: [0.92, 0.42, 0.44], stars: 0,
     hemiSky: '#e2a2b8', hemiGnd: '#4a3346', hemiI: 0.58, fog: '#a8637a', fogNear: 380, fogFar: 3000, env: 0.55, exp: 1.0, lamps: 0.55, boards: 0.4,
-    win: 0.6, dark: 0.85, neon: 1.8, lampGlow: 2.2, pool: 0.25, board: 0.3, ring: '#3a2a3e', ringLit: 0.6 },
+    win: 0.6, dark: 0.85, neon: 1.8, lampGlow: 2.2, pool: 0.25, board: 0.3, ring: '#3a2a3e', ringLit: 0.6, steam: '#ecc2b6', steamA: 0.5 },
   night: { sun: [0.5, 0.62, -0.6], sunCol: '#a9b8ff', sunI: 1.25, top: '#04050d', mid: '#120f2c', hor: '#45305e', gnd: '#15111e', disk: '#e6ecff', halo: 0.3, cloud: [0.11, 0.07, 0.14], stars: 0.35,
     hemiSky: '#3c4a8a', hemiGnd: '#3a2440', hemiI: 0.72, fog: '#1a1430', fogNear: 160, fogFar: 2000, env: 0.5, exp: 1.15, lamps: 1, boards: 0.9,
-    win: 1.0, dark: 0.5, neon: 2.8, lampGlow: 4.0, pool: 0.45, board: 0.6, ring: '#0c0d16', ringLit: 1.0 },
+    win: 1.0, dark: 0.5, neon: 2.8, lampGlow: 4.0, pool: 0.45, board: 0.6, ring: '#0c0d16', ringLit: 1.0, steam: '#a497cf', steamA: 0.5 },
 };
 
 const TIMESETS = { desert: TIME, snow: TIME_SNOW, city: TIME_CITY };
