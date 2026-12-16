@@ -195,6 +195,12 @@ export const play = {
     notes.forEach((f, i) => { tone(t + 0.07 + i * 0.075, f, f, k === 2 ? 0.42 : 0.32, 0.13, 'square'); tone(t + 0.07 + i * 0.075, f * 2, f * 2, 0.22, 0.035, 'sine'); });
     if (k === 2) play.cheer(1);
   },
+  shutter() { // a camera: the mirror flips up, the shutter snaps, the film winds on
+    if (!ok()) return; const t = ac.currentTime;
+    burst(t, 0.03, 0.42, 'bandpass', 3400, 1.3); tone(t, 2300, 1100, 0.025, 0.1, 'square');
+    burst(t + 0.065, 0.045, 0.36, 'bandpass', 2100, 1.1); tone(t + 0.065, 1500, 700, 0.035, 0.09, 'square');
+    for (let i = 0; i < 5; i++) burst(t + 0.16 + i * 0.028, 0.02, 0.09, 'bandpass', 5200, 2);
+  },
   strike() { // fanfare and the crowd going wild
     if (!ok()) return; const t = ac.currentTime;
     [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(t + i * 0.07, f, f, 0.3, 0.14, 'square'));

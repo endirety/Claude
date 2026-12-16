@@ -1,5 +1,6 @@
 // Screens: loading, garage (upgrades and cars), HUD with touch controls, countdown and results.
 import { UPS, CARS, PAINTS, paintById, upCost, missionInfo } from './data.js';
+import { drawCover } from './photo.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -34,6 +35,9 @@ export const ICON = {
   goal_target: svg('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6.6" fill="#0005"/><circle cx="12" cy="12" r="3.4"/>'),
   goal_bull: svg('<circle cx="12" cy="12" r="10" fill="#0004"/><circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="12" r="3.2" fill="#0006"/><path d="M12 12l8.5-8.5M17.4 3.2l3.4.1-.1 3.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>'),
   goal_land: svg('<path d="M3 14l2.2-5h13.6L21 14v4H3z"/><circle cx="7.5" cy="18" r="2.6" fill="#0007"/><circle cx="16.5" cy="18" r="2.6" fill="#0007"/>'),
+  garage: svg('<path d="M1.8 10.6 12 3.4l10.2 7.2v10.1h-3.4v-7.9H5.2v7.9H1.8z"/><path d="M7 15.2h10M7 17.6h10M7 20h10" stroke="currentColor" stroke-width="1.5"/>'),
+  share: svg('<path d="M12 2.6 7 7.6h3.4v7.6h3.2V7.6H17z"/><path d="M5.2 11.2v9.4h13.6v-9.4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>'),
+  save: svg('<path d="M12 16.4 7 11.4h3.4V3.6h3.2v7.8H17z"/><path d="M5.2 14.2v6.4h13.6v-6.4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>'),
   replay: svg('<path d="M4.6 13.2a7.6 7.6 0 1 0 2.3-6.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.2 3.6l.6 6.4 6.1-1.9z"/><path d="M10.4 9.3v6.4l5.2-3.2z"/>'),
   coin: svg('<circle cx="12" cy="12" r="10" fill="#ffd23f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#c98a00" stroke-width="1.6"/><path d="M12 7.5v9M14.3 9.6c-.3-.8-1.2-1.3-2.3-1.3-1.4 0-2.3.7-2.3 1.8 0 2.6 4.8 1.4 4.8 3.8 0 1.1-1 1.9-2.5 1.9-1.2 0-2.2-.6-2.5-1.5" stroke="#8a5a00" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
 };
@@ -98,6 +102,7 @@ export function createUI(h) {
     goalList: $('goalList'), goal: $('goal'), goalTxt: $('goalTxt'), goalCash: $('goalCash'),
     vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'), paintBox: $('paintBox'),
     replay: $('replay'), bReplay: $('bReplay'), rpSlow: $('rpSlow'),
+    bShot: $('bShot'), shot: $('shot'), shotImg: $('shotImg'), bShotBack: $('bShotBack'), bShare: $('bShare'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
@@ -114,6 +119,8 @@ export function createUI(h) {
   el.bFwd.innerHTML = ICON.fwd + '<span>FWD</span>';
   el.bNitro.insertAdjacentHTML('afterbegin', ICON.nitro);
   el.bReplay.innerHTML = ICON.replay + '<span>REPLAY</span>';
+  el.bGarage.innerHTML = ICON.garage + '<span>GARAGE</span>';
+  el.bShot.firstElementChild.innerHTML = ICON.share + 'SHARE';
 
   const tap = (b, fn) => b.addEventListener('click', e => { e.preventDefault(); fn(); });
   const deny = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); };
@@ -129,6 +136,23 @@ export function createUI(h) {
   tap(el.bGarage, () => h.garage());
   tap(el.bAgain, () => h.again());
   tap(el.bReplay, () => h.replay());
+  // the crash photo: a share card to send to friends (the system share sheet where there is one, else a download)
+  const shot = { file: null, url: '', text: '', canShare: false, open: false, n: 0 };
+  const thumb = document.createElement('canvas'); thumb.width = 160; thumb.height = 150;
+  const closeShot = () => {
+    if (!shot.open) return;
+    shot.open = false; el.shot.classList.remove('on');
+    setTimeout(() => { if (!shot.open) el.shot.classList.add('hidden'); }, 260);
+  };
+  tap(el.bShot, () => h.share());
+  tap(el.bShotBack, () => { h.click(); closeShot(); });
+  el.shot.addEventListener('click', e => { if (e.target === el.shot) closeShot(); });
+  tap(el.bShare, async () => {
+    if (!shot.file) return;
+    h.click();
+    if (shot.canShare) { try { await navigator.share({ files: [shot.file], title: 'Ramp Wreck', text: shot.text }); } catch (e) { /* closed or not allowed */ } return; }
+    const a = document.createElement('a'); a.href = shot.url; a.download = shot.file.name; document.body.appendChild(a); a.click(); a.remove();
+  });
   el.replay.addEventListener('pointerdown', e => { e.preventDefault(); h.skipReplay(); });
   // swipe between cars
   let sx = null;
@@ -217,6 +241,7 @@ export function createUI(h) {
       el.garage.classList.toggle('hidden', state !== 'garage');
       el.hud.classList.toggle('hidden', state !== 'run' && state !== 'countdown');
       el.results.classList.toggle('hidden', state !== 'results');
+      if (state !== 'results') closeShot();
       // replay: letterbox bars slide in once the overlay is showing
       el.replay.classList.toggle('hidden', state !== 'replay');
       if (state === 'replay') { el.rpSlow.classList.remove('on'); requestAnimationFrame(() => requestAnimationFrame(() => el.replay.classList.add('on'))); }
@@ -274,6 +299,23 @@ export function createUI(h) {
     hint(txt) { el.hint.textContent = txt || ''; el.hint.classList.toggle('hidden', !txt); },
     flash(a = 0.6) { el.flash.style.transition = 'none'; el.flash.style.opacity = a; void el.flash.offsetWidth; el.flash.style.transition = 'opacity .5s'; el.flash.style.opacity = 0; },
     fade(on) { el.fade.classList.toggle('on', on); },
+    get shotOpen() { return shot.open; },
+    closeShot,
+    // show the share card (a canvas): it becomes a JPEG file for the share sheet
+    openShot(card, text) {
+      shot.open = true; shot.file = null; shot.text = text;
+      el.bShare.disabled = true; el.shotImg.removeAttribute('src');
+      el.shot.classList.remove('hidden'); requestAnimationFrame(() => requestAnimationFrame(() => { if (shot.open) el.shot.classList.add('on'); }));
+      card.toBlob(b => {
+        if (!b) return;
+        if (shot.url) URL.revokeObjectURL(shot.url);
+        shot.url = URL.createObjectURL(b); el.shotImg.src = shot.url;
+        shot.file = new File([b], 'ramp-wreck.jpg', { type: 'image/jpeg' });
+        try { shot.canShare = !!(navigator.canShare && navigator.canShare({ files: [shot.file] })); } catch (e) { shot.canShare = false; }
+        el.bShare.innerHTML = shot.canShare ? ICON.share + 'SHARE' : ICON.save + 'SAVE';
+        el.bShare.disabled = false;
+      }, 'image/jpeg', 0.9);
+    },
     replaySlow(on) { if (on !== el.rpSlow.classList.contains('on')) el.rpSlow.classList.toggle('on', on); },
     results(r) {
       el.rTitle.textContent = r.title; el.rSub.textContent = r.sub || '';
@@ -287,6 +329,13 @@ export function createUI(h) {
       el.rTotal.textContent = '$0';
       el.bReplay.classList.toggle('hidden', !r.replay);
       el.bReplay.classList.toggle('glow', !!r.big);
+      // the photo pops onto its button with a camera click
+      el.bShot.classList.toggle('hidden', !r.shot); el.bShot.classList.remove('pop');
+      if (r.shot) {
+        drawCover(thumb, r.shot); el.bShot.style.backgroundImage = `url(${thumb.toDataURL('image/jpeg', 0.85)})`;
+        void el.bShot.offsetWidth; el.bShot.classList.add('pop');
+        const n = ++shot.n; setTimeout(() => { if (n === shot.n && !el.results.classList.contains('hidden')) h.shutter(); }, 850);
+      }
       if (r.record) confettiRain();
       const t0 = performance.now(), dur = 1300 + Math.min(900, r.total * 2);
       let lastTick = 0;

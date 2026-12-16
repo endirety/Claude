@@ -458,12 +458,12 @@ export function createWorld(renderer, opt = {}) {
   }
 
   // ---------- floodlight towers along the strip: plain by day, blazing at night ----------
+  const POLES = [[-20.5, 4], [-20.5, 112], [-20.5, 262], [-20.5, 420], [-20.5, 620], [20.5, 30], [20.5, 150], [20.5, 300], [20.5, 480], [20.5, 700]];
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xd8d8d0, emissive: 0xfff2cc, emissiveIntensity: 0, roughness: 0.4 });
   const haloMat = new THREE.SpriteMaterial({ map: TX.soft(), color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: true });
   {
     const steel = [], lamps = [], Hh = 17;
-    const spots = [[-20.5, 4], [-20.5, 112], [-20.5, 262], [-20.5, 420], [-20.5, 620], [20.5, 30], [20.5, 150], [20.5, 300], [20.5, 480], [20.5, 700]];
-    for (const [x, z] of spots) {
+    for (const [x, z] of POLES) {
       const f = x < 0 ? 1 : -1; // faces the strip
       steel.push(tint(new THREE.CylinderGeometry(0.16, 0.26, Hh, 8).translate(x, Hh / 2, z), 0x5b5f68));
       steel.push(tint(new THREE.BoxGeometry(0.6, 0.14, 3.4).translate(x, Hh - 0.2, z), 0x4a4e57));
@@ -492,7 +492,7 @@ export function createWorld(renderer, opt = {}) {
   }
 
   const W = {
-    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands,
+    scene, sun, hemi, sky, pit, turntable, track: null, mobile, stands, poles: POLES,
     buildTrack, addStatic,
     heightAt: (z, x) => (W.track ? W.track.heightAt(z, x) : 0),
     update(dt, focus, cam) {

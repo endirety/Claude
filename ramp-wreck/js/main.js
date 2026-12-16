@@ -14,6 +14,7 @@ import { setFlameHdr } from './car.js';
 import { createRings, planRun, RING_KICK } from './rings.js';
 import { createReplay } from './replay.js';
 import { createTarget } from './target.js';
+import { createPhoto, shareCard } from './photo.js';
 
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,7 +28,7 @@ const buzz = p => { const now = performance.now(); if (now < buzzT || !navigator
 const PART_LABEL = { hood: 'HOOD!', trunk: 'TRUNK!', doorL: 'DOOR!', doorR: 'DOOR!', roof: 'ROOF OFF!', bumperF: 'BUMPER!', bumperR: 'BUMPER!', spoiler: 'SPOILER!', tailgate: 'TAILGATE!', grille: 'GRILLE!' };
 const CRASH_WORDS = ['CRUNCH!', 'SMASH!', 'KABLAM!', 'WRECKED!', 'OUCH!'];
 
-let S, ui, renderer, camera, W, props, fx, rings, replay, target, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
+let S, ui, renderer, camera, W, props, fx, rings, replay, target, photo, shareInfo = null, car = null, rw = null, bestFlag, post = null, slowBloom = 0;
 const _dbs = new THREE.Vector2();
 let state = 'boot', busy = false, time = 0, timeScale = 1, slowT = 0, run = null, previewId = null, garageAngle = 0.6;
 const input = { nitro: false, back: false, fwd: false, kNitro: false, kBack: false, kFwd: false };
@@ -104,6 +105,13 @@ const H = {
     busy = false;
   },
   skipReplay() { if (state === 'replay') endReplay(); },
+  shutter: () => SND.play.shutter(),
+  // the share card of this run's photo
+  share() {
+    if (busy || state !== 'results' || !photo.has || !shareInfo) return;
+    SND.play.click();
+    ui.openShot(shareCard(photo.canvas, shareInfo), shareInfo.text);
+  },
 };
 
 async function endReplay() {
@@ -159,7 +167,8 @@ async function startRun() {
     target.place(S.runs === 0 ? hi : lo + Math.random() * (hi - lo));
   }
   replay.begin(car, props, rings);
-  run = { t: 0, simT: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, target: 0, prevP: null };
+  photo.clear(); shareInfo = null;
+  run = { shotAt: null, shotKind: '', t: 0, simT: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0, rings: 0, gold: 0, target: 0, prevP: null };
   slowT = 0; timeScale = 1; popQ.length = 0;
   state = 'countdown'; ui.show('countdown');
   cam.snap = true; camera.clearViewOffset();
@@ -180,7 +189,7 @@ async function toGarage() {
   ui.fade(true); await sleep(260);
   freeWorld();
   if (car) { car.dispose(); car = null; }
-  fx.clear(); props.reset(); rings.clear(); replay.clear(); target.clear();
+  fx.clear(); props.reset(); rings.clear(); replay.clear(); target.clear(); photo.clear(); shareInfo = null;
   state = 'garage'; ui.show('garage'); ui.render(S);
   showGarageCar(previewId || S.car);
   cam.snap = true;
@@ -207,6 +216,7 @@ function runCash() {
 function finishRun() {
   state = 'results';
   replay.setRec(false);
+  if (car.rb && (run.shotAt !== null || !photo.has)) { snapPhoto(run.shotAt !== null ? run.shotKind : 'rest'); run.shotAt = null; }
   const dist = Math.max(0, Math.round(run.landed ? run.landZ : car.maxZ));
   const tumble = run.landed ? Math.round(Math.max(0, car.maxZ - run.landZ)) : 0;
   const c = car.flipCount, flips = c.back + c.front, dmg = Math.round(car.damage);
@@ -244,7 +254,8 @@ function finishRun() {
   const mults = [];
   if (carMult !== 1) mults.push(`${carById(S.car).name} ×${carMult}`);
   if (spon !== 1) mults.push(`Sponsors ×${spon.toFixed(2)}`);
-  ui.results({ title, sub: record ? 'NEW RECORD!' : `Best ${Math.round(S.best)} m`, record, dist, rows, mults, total, replay: replay.ready(), big: dmg >= 55 || record || car.ejected || run.strikes > 0 || run.booms > 0 });
+  shareInfo = shareData(title, dist, total, dmg, flips, c.roll, record);
+  ui.results({ title, sub: record ? 'NEW RECORD!' : `Best ${Math.round(S.best)} m`, record, dist, rows, mults, total, replay: replay.ready(), big: dmg >= 55 || record || car.ejected || run.strikes > 0 || run.booms > 0, shot: photo.has ? photo.canvas : null });
   ui.show('results'); ui.hint('');
   if (record) SND.play.record();
   SND.setDuck(1);
@@ -333,7 +344,7 @@ function onTarget(k) {
 
 function explode(p, pos) {
   props.remove(p, rw);
-  run.booms++;
+  run.booms++; planShot('boom', 0.1);
   SND.play.boom(); fx.explosion(pos); fx.shake(0.85); ui.flash(0.4); buzzT = 0; buzz([70, 40, 110]);
   pop('BOOM!', _v.copy(pos).setY(pos.y + 1.5), 'boom', 3); W.stands.cheer(0.8);
   const R = 8, power = 15;
@@ -369,6 +380,7 @@ function handleEvents() {
       fx.sparks(e.pos, (6 + s * 30) | 0, 4 + s * 12);
       if (e.pos.y < 1.6) fx.dust(e.pos, (3 + s * 16) | 0, 0.6 + s * 1.3, carVel(_v));
       if (run.launched && !run.slowUsed && e.dv > 14) { run.slowUsed = true; slowT = 1.15; ui.flash(0.3); }
+      if (run.launched && e.dv > 9) planShot('crash', 0.13);
       if (e.dv > 17) pop(CRASH_WORDS[(Math.random() * CRASH_WORDS.length) | 0], _v.copy(e.pos).setY(e.pos.y + 1.2), 'part', 1);
     } else if (e.type === 'glass') {
       SND.play.glass(); fx.shatter(e.pos, carVel(_v), e.small ? 8 : 40, 0xbfe3f2, e.small ? 0.05 : 0.075);
@@ -397,6 +409,79 @@ function handleEvents() {
     }
   }
   car.events.length = 0;
+}
+
+// ---------- crash photo ----------
+// a second camera takes one picture per run: the crash (an explosion beats it), or the top of the jump if the car
+// never really crashed, or the wreck at rest. Kinds in order of preference; a better one replaces a worse one.
+const SHOT_RANK = { rest: 0, air: 1, crash: 2, boom: 3 };
+function planShot(kind, delay) {
+  if (!run || state !== 'run') return;
+  const have = Math.max(photo.has ? SHOT_RANK[photo.kind] : -1, run.shotAt !== null ? SHOT_RANK[run.shotKind] : -1);
+  if (SHOT_RANK[kind] <= have) return;
+  run.shotAt = run.simT + delay; run.shotKind = kind;
+}
+// where the camera stands: on the +x side the sun is behind the camera and the grandstands are behind the car.
+// [side, angle ahead of square-on (radians), distance in car lengths, height]; the next spot if something blocks the view
+const SHOT_SPOTS = {
+  crash: [[1, 0.42, 2.2, 1.6], [1, -0.45, 2.2, 1.6], [1, 0.42, 3, 4.5], [-1, 0.42, 2.2, 1.8], [-1, -0.45, 2.6, 4]],
+  air: [[1, -0.25, 2.6, -2.6], [1, 0.3, 2.6, -1.5], [-1, -0.25, 2.6, -2.6]],
+};
+SHOT_SPOTS.boom = SHOT_SPOTS.crash; SHOT_SPOTS.rest = [[1, 0.5, 2.3, 2.6], [1, -0.5, 2.3, 2.6], [-1, 0.5, 2.3, 2.6], [-1, -0.5, 2.3, 2.6]];
+let shotRay = null;
+function clearView(from, to, room) {
+  _w.copy(to).sub(from); const d = _w.length(); if (d < 0.1) return true; _w.divideScalar(d);
+  if (!shotRay) shotRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  shotRay.origin = { x: from.x, y: from.y, z: from.z }; shotRay.dir = { x: _w.x, y: _w.y, z: _w.z };
+  const hit = rw.castRay(shotRay, d, true, undefined, undefined, undefined, car.rb);
+  return !hit || hit.timeOfImpact > d - room;
+}
+// how good a camera spot is: nothing in the way, and no floodlight tower standing straight up out of the car
+function spotScore(pos, look, L) {
+  if (!clearView(pos, look, L * 0.75)) return -1;
+  const ax = look.x - pos.x, az = look.z - pos.z, a0 = Math.atan2(ax, az), d0 = Math.hypot(ax, az);
+  let s = 1;
+  for (const [px, pz] of W.poles) {
+    const bx = px - pos.x, bz = pz - pos.z, d = Math.hypot(bx, bz);
+    if (d < d0 || d > 110) continue;
+    let da = Math.abs(Math.atan2(bx, bz) - a0); if (da > Math.PI) da = 2 * Math.PI - da;
+    if (da < 0.17) s -= 0.5;
+  }
+  return s;
+}
+function snapPhoto(kind) {
+  const p = car.group.position, S0 = car.S, L = Math.max(3.6, S0.L, (S0.clear + S0.H + S0.r * 2) * 1.4), spots = SHOT_SPOTS[kind]; // tall trucks need room too
+  const look = _l.copy(p); look.y += kind === 'air' ? 0 : 0.35;
+  const pos = _t, best = new THREE.Vector3();
+  let top = -2;
+  for (let i = 0; i < spots.length; i++) {
+    const [side, ang, dl, hgt] = spots[i], d = dl * L;
+    pos.set(p.x + side * Math.cos(ang) * d, 0, p.z + Math.sin(ang) * d);
+    const g = W.heightAt(pos.z, pos.x);
+    pos.y = kind === 'air' ? Math.max(g + 1.5, p.y + hgt) : g + hgt;
+    const sc = spotScore(pos, look, L) - i * 0.01; // the earlier spots are the better pictures
+    if (sc > top) { top = sc; best.copy(pos); }
+    if (sc > 0.9) break;
+  }
+  photo.take(renderer, c => { if (post) post.render(W.scene, c); else renderer.render(W.scene, c); }, best, look, kind === 'boom' ? 56 : kind === 'air' ? 46 : 48, kind);
+}
+// what the share card says
+const SITE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(location.hostname) && !/^\d+(\.\d+)+$/.test(location.hostname) ? location.host : 'ramp-wreck.pages.dev';
+function shareData(title, dist, total, dmg, flips, rolls, record) {
+  const name = carById(S.car).name, d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const badge = record ? 'NEW\nRECORD!' : run.target === 2 ? 'BULLSEYE!' : run.strikes ? 'STRIKE!' : car.ejected ? 'EJECTED!' : run.booms ? 'KABOOM!' : run.gold ? 'GOLD\nRING!' : null;
+  const chips = [
+    run.target === 2 && badge !== 'BULLSEYE!' ? 'BULLSEYE' : run.target === 1 ? 'ON TARGET' : null,
+    run.strikes && badge !== 'STRIKE!' ? 'STRIKE' : null,
+    car.ejected && badge !== 'EJECTED!' ? 'EJECTED' : null,
+    flips ? `${flips} FLIP${flips > 1 ? 'S' : ''}` : null,
+    rolls ? `${rolls} ROLL${rolls > 1 ? 'S' : ''}` : null,
+    `${dmg}% WRECKED`,
+    run.smashed > 1 ? `${run.smashed} SMASHED` : null,
+    `${car.airTime.toFixed(1)}s AIR`,
+  ].filter(Boolean);
+  const text = `I launched my ${name} ${dist} m off the ramp in Ramp Wreck and wrecked it ${dmg}%${record ? ' (new record!)' : ''}. Can you beat that? https://${SITE}`;
+  return { title, dist, total, car: name, badge, chips, site: SITE, date: `'${p2(d.getFullYear() % 100)} ${p2(d.getMonth() + 1)} ${p2(d.getDate())}`, text };
 }
 
 // ---------- goals ----------
@@ -461,6 +546,7 @@ function updateRun(dt) {
     if (run.smokeT <= 0) { run.smokeT = car.damage > 80 ? 0.05 : 0.11; car.hoodWorld(_v); fx.smoke(_v, 1, 0.6, car.damage > 75); if (car.damage > 88 && Math.random() < 0.35) fx.fire(_v, 1, 0.5); }
   }
   if (state === 'run') { run.maxSpeed = Math.max(run.maxSpeed, car.speed); checkGoals(); }
+  if (run.launched && car.rb && !car.touched && car.rb.linvel().y < 0) planShot('air', 0);
   if (run.launched) {
     run.sinceLaunch += dt;
     if (car.touched) run.sinceLand += dt;
@@ -642,6 +728,7 @@ function frame(now) {
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
   updateCamera(dt);
   W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera);
+  if (state === 'run' && run && run.shotAt !== null && run.simT >= run.shotAt && car && car.rb) { snapPhoto(run.shotKind); run.shotAt = null; }
   renderer.info.reset();
   if (post) post.render(W.scene, camera); else renderer.render(W.scene, camera);
   adapt(dt);
@@ -679,6 +766,7 @@ async function start(hot) {
     fx = new FX(W.scene, (z, x) => W.heightAt(z, x));
     rings = createRings(W.scene);
     target = createTarget(W.scene, (z, x) => W.heightAt(z, x)); target.setTime(S.time);
+    photo = createPhoto();
     replay = createReplay({ fx, snd: SND.play, stands: W.stands, ui, heightAt: (z, x) => W.heightAt(z, x), extra: [[target, ['flash'], 'target']] });
     setBloom(!/[?&]nobloom/.test(location.search));
     bestFlag = makeBestFlag(); W.scene.add(bestFlag); placeBestFlag();
@@ -719,6 +807,7 @@ const KEYS = { ArrowLeft: 'kBack', KeyA: 'kBack', ArrowRight: 'kFwd', KeyD: 'kFw
 addEventListener('keydown', e => {
   if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); return; }
   if (e.repeat) return;
+  if (ui && ui.shotOpen) { if (e.code === 'Escape' || e.code === 'Enter') ui.closeShot(); return; }
   if (state === 'replay') { if (e.code === 'Enter' || e.code === 'Escape' || e.code === 'Space') H.skipReplay(); return; }
   if (e.code === 'Enter') { if (state === 'garage') H.drive(); else if (state === 'results') H.again(); }
   if (e.code === 'Escape') { if (state === 'results') H.garage(); else H.endRun(); }
@@ -733,7 +822,7 @@ window.__rw = {
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
   get camera() { return camera; }, get fx() { return fx; }, get rings() { return rings; }, get replay() { return replay; }, playReplay: () => H.replay(), skipReplay: () => H.skipReplay(), get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
-  cheer: k => W.stands.cheer(k), setTime: t => { W.setTime(t); target.setTime(t); }, get target() { return target; },
+  cheer: k => W.stands.cheer(k), setTime: t => { W.setTime(t); target.setTime(t); }, get target() { return target; }, get photo() { return photo; }, share: () => H.share(), get shareInfo() { return shareInfo; },
   info: () => { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs.length, pr: renderer.getPixelRatio() }; },
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };

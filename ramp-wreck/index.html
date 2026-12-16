@@ -9,12 +9,18 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Launch cars off a giant ramp, flip them, smash them, and upgrade everything. A 3D browser game.">
 <title>Ramp Wreck</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Lilita+One&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/lilita-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="vendor/three.min.js">
 <link rel="modulepreload" href="vendor/rapier.mjs">
 <style>
+/* fonts are served with the game (SIL Open Font License, see fonts/) */
+@font-face { font-family: 'Lilita One'; font-weight: 400; font-display: swap; src: url(fonts/lilita-one-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(fonts/barlow-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(fonts/barlow-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(fonts/barlow-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 800; font-display: swap; src: url(fonts/barlow-latin-800-normal.woff2) format('woff2'); }
 :root {
   --acc: #ff4a1c; --cash: #ffd23f; --glass: rgba(16, 14, 22, .72); --line: rgba(255, 255, 255, .1); --dim: rgba(255, 255, 255, .62);
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
@@ -212,6 +218,38 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .rpbtn svg { width: 26px; height: 26px; fill: currentColor; }
 .rpbtn span { font-family: Barlow, sans-serif; font-weight: 800; font-size: 9.5px; letter-spacing: 1px; opacity: .85; }
 .rpbtn.glow { border-color: rgba(255, 210, 63, .6); color: var(--cash); animation: rpglow 1.6s ease-in-out 1.2s infinite; }
+/* the crash photo as a button: tap to share it */
+.btns .shotbtn { flex: none; width: 64px; position: relative; overflow: hidden; padding: 0; border: 2px solid #f5f1e8; background: #2a2230 center / cover no-repeat;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+.shotbtn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, .78), rgba(0, 0, 0, 0) 62%); }
+.shotbtn span { position: absolute; left: 0; right: 0; bottom: 4px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 2px;
+  font-family: Barlow, sans-serif; font-weight: 800; font-size: 9.5px; letter-spacing: .8px; color: #fff; }
+.shotbtn span svg { width: 12px; height: 12px; fill: currentColor; }
+.shotbtn.pop { animation: shotpop .6s cubic-bezier(.2, 1.5, .4, 1) .85s both; }
+.shotbtn.pop::before { content: ''; position: absolute; inset: 0; z-index: 2; background: #fff; opacity: 0; animation: shotflash .7s ease-out .85s; pointer-events: none; }
+@keyframes shotpop { 0% { transform: scale(0) rotate(-24deg); } 100% { transform: none; } }
+@keyframes shotflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+/* the share card, full screen */
+#shot { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: auto;
+  padding: calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal));
+  background: rgba(8, 6, 12, .84); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .25s; }
+#shot.on { opacity: 1; }
+.shotwrap { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(440px, 100%, calc((100vh - 120px - var(--sat) - var(--sab)) * .8));
+  width: min(440px, 100%, calc((100dvh - 120px - var(--sat) - var(--sab)) * .8)); }
+#shotImg { display: block; width: 100%; aspect-ratio: 1080 / 1350; border-radius: 14px; background: #1d1622; box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+  transform: scale(.88) rotate(-3deg); transition: transform .5s cubic-bezier(.2, 1.4, .4, 1); -webkit-touch-callout: default; pointer-events: auto; }
+#shot.on #shotImg { transform: none; }
+.shotbtns { display: flex; gap: 10px; width: 100%; }
+.shotbtns button { flex: 1; }
+.shotbtns .drive { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.shotbtns .drive svg { width: 26px; height: 26px; fill: currentColor; }
+.shotbtns .drive:disabled { opacity: .55; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .shotwrap { flex-direction: row; width: auto; }
+  #shotImg { width: auto; height: calc(100vh - 28px - var(--sat) - var(--sab)); height: calc(100dvh - 28px - var(--sat) - var(--sab)); }
+  .shotbtns { flex-direction: column-reverse; width: 170px; }
+  .shotbtns button { flex: none; height: 54px; }
+}
 @keyframes rpglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0); } 50% { box-shadow: 0 0 0 5px rgba(255, 210, 63, .18), 0 0 18px rgba(255, 210, 63, .35); } }
 /* replay: TV letterbox with a REPLAY badge; tap anywhere to skip */
 #replay { pointer-events: auto; z-index: 5; }
@@ -338,13 +376,20 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
     <div class="rows" id="rRows"></div>
     <div class="mults" id="rMul"></div>
     <div class="total"><span>TOTAL</span><b id="rTotal">$0</b></div>
-    <div class="btns"><button id="bGarage" class="ghost">Garage</button><button id="bReplay" class="ghost rpbtn" aria-label="Watch the replay"></button><button id="bAgain" class="drive">AGAIN</button></div>
+    <div class="btns"><button id="bGarage" class="ghost rpbtn" aria-label="Back to the garage"></button><button id="bReplay" class="ghost rpbtn" aria-label="Watch the replay"></button><button id="bShot" class="ghost shotbtn hidden" aria-label="Share the photo of your crash"><span></span></button><button id="bAgain" class="drive">AGAIN</button></div>
   </div>
 </div>
 
 <div id="replay" class="screen hidden">
   <div class="lb top"><div class="rpbadge"><i></i>REPLAY</div></div>
   <div class="lb bot"><span class="rpslow" id="rpSlow">SLOW MOTION</span><span class="rpskip">Tap to skip</span></div>
+</div>
+
+<div id="shot" class="hidden">
+  <div class="shotwrap">
+    <img id="shotImg" alt="Your crash, ready to share">
+    <div class="shotbtns"><button id="bShotBack" class="ghost">Back</button><button id="bShare" class="drive">SHARE</button></div>
+  </div>
 </div>
 
 <div id="pops"></div>
