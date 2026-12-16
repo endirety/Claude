@@ -1,5 +1,5 @@
 // Screens: loading, garage (upgrades and cars), HUD with touch controls, countdown and results.
-import { UPS, CARS, upCost, missionInfo } from './data.js';
+import { UPS, CARS, PAINTS, paintById, upCost, missionInfo } from './data.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -67,6 +67,19 @@ function confettiRain() {
   setTimeout(() => box.remove(), 5200);
 }
 
+// paint swatch: a little ball that hints at the finish (gloss, pearl, flake, chrome, colour shift)
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+const mixC = (c, t, k) => hex([16, 8, 0].reduce((a, sh) => a | Math.round(((c >> sh) & 255) * (1 - k) + ((t >> sh) & 255) * k) << sh, 0));
+function swatchBg(p, stock) {
+  const c = p.col ?? stock, b = hex(c), hi = mixC(c, 0xffffff, 0.6), lo = mixC(c, 0, 0.5);
+  if (p.fin === 'matte') return `radial-gradient(circle at 35% 30%, ${mixC(c, 0xffffff, 0.12)}, ${b} 70%)`;
+  if (p.fin === 'pearl') return `radial-gradient(circle at 34% 28%, #fff 0 12%, ${b} 40%, #e3d6ee 68%, #bfe2dc)`;
+  if (p.fin === 'chrome') return `linear-gradient(140deg, ${hi} 0%, ${b} 28%, ${lo} 47%, ${mixC(c, 0xffffff, 0.45)} 60%, ${b} 78%, ${hi})`;
+  if (p.fin === 'shift') return 'conic-gradient(from 210deg, #14b8a6, #3b46d9, #a33bd9, #e6b43a, #14b8a6)';
+  const dots = p.fin === 'flake' ? 'radial-gradient(circle at 30% 64%, #fff 0 1.5px, transparent 2px), radial-gradient(circle at 66% 38%, #fff 0 1.2px, transparent 1.8px), radial-gradient(circle at 58% 74%, #ffffffaa 0 1px, transparent 1.6px), ' : '';
+  return `${dots}radial-gradient(circle at 34% 28%, ${hi} 0, ${b} 46%, ${lo} 100%)`;
+}
+
 export function createUI(h) {
   const el = {
     load: $('load'), loadBar: $('loadBar'), loadTxt: $('loadTxt'),
@@ -78,14 +91,14 @@ export function createUI(h) {
     rTitle: $('rTitle'), rSub: $('rSub'), rDist: $('rDist'), rRows: $('rRows'), rMul: $('rMul'), rTotal: $('rTotal'),
     bGarage: $('bGarage'), bAgain: $('bAgain'), flash: $('flash'), fade: $('fade'),
     goalList: $('goalList'), goal: $('goal'), goalTxt: $('goalTxt'), goalCash: $('goalCash'),
-    vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'),
+    vig: $('vig'), vigB: $('vigB'), vigR: $('vigR'), spd: $('spd'), paintBox: $('paintBox'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
   spdI.forEach((d, i) => { d.style.backgroundImage = `url(${speedLines(7 + i * 131)})`; });
   const fxv = { spd: -1, b: -1, r: -1, i: 0, t: 0 };
   const setO = (node, key, v) => { if (Math.abs(fxv[key] - v) > 0.008 || (v === 0 && fxv[key] !== 0)) { fxv[key] = v; node.style.opacity = v.toFixed(3); } };
-  let tab = 'up', carIdx = 0, save = null;
+  let tab = 'up', carIdx = 0, save = null, paintSel = null;
   // fade the bottom of the result rows while more of them are hidden below
   const moreRows = () => { const r = el.rRows; r.classList.toggle('more', r.scrollTop + r.clientHeight < r.scrollHeight - 4); };
   el.rRows.addEventListener('scroll', moreRows, { passive: true });
@@ -96,20 +109,22 @@ export function createUI(h) {
   el.bNitro.insertAdjacentHTML('afterbegin', ICON.nitro);
 
   const tap = (b, fn) => b.addEventListener('click', e => { e.preventDefault(); fn(); });
-  document.querySelectorAll('.tab').forEach(b => tap(b, () => { tab = b.dataset.tab; h.click(); if (tab === 'car') carIdx = Math.max(0, CARS.findIndex(c => c.id === save.car)); render(); }));
+  const deny = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); };
+  document.querySelectorAll('.tab').forEach(b => tap(b, () => { tab = b.dataset.tab; h.click(); paintSel = null; if (tab === 'car') carIdx = Math.max(0, CARS.findIndex(c => c.id === save.car)); render(); }));
   tap(el.bDrive, () => h.drive());
   tap(el.bSound, () => h.toggleSound());
   tap(el.bMusic, () => h.toggleMusic());
   tap(el.bTime, () => h.toggleTime());
-  tap($('cPrev'), () => { carIdx = (carIdx + CARS.length - 1) % CARS.length; h.swoosh(); render(); });
-  tap($('cNext'), () => { carIdx = (carIdx + 1) % CARS.length; h.swoosh(); render(); });
+  const stepCar = d => { carIdx = (carIdx + d + CARS.length) % CARS.length; paintSel = null; h.swoosh(); render(); };
+  tap($('cPrev'), () => stepCar(-1));
+  tap($('cNext'), () => stepCar(1));
   tap(el.bEnd, () => h.endRun());
   tap(el.bGarage, () => h.garage());
   tap(el.bAgain, () => h.again());
   // swipe between cars
   let sx = null;
   el.carView.addEventListener('pointerdown', e => { sx = e.clientX; });
-  el.carView.addEventListener('pointerup', e => { if (sx === null) return; const d = e.clientX - sx; sx = null; if (Math.abs(d) > 50) { carIdx = (carIdx + (d < 0 ? 1 : CARS.length - 1)) % CARS.length; h.swoosh(); render(); } });
+  el.carView.addEventListener('pointerup', e => { if (sx === null) return; const d = e.clientX - sx; sx = null; if (Math.abs(d) > 50) stepCar(d < 0 ? 1 : -1); });
 
   // hold-to-use buttons that work with several fingers at once
   const hold = (b, on, off) => {
@@ -143,12 +158,31 @@ export function createUI(h) {
   function stat(name, v) { return `<div class="st"><span>${name}</span><div class="sb"><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i></div></div>`; }
   function renderCar() {
     const c = CARS[carIdx], own = save.owned.includes(c.id), sel = save.car === c.id, can = save.cash >= c.price;
+    const cur = save.paint[c.id] || 'stock', pv = paintSel || cur, P = paintById(pv), pOwn = save.paints.includes(pv);
+    // the main button buys the car first, then a paint being tried on, else selects
+    const buyPaint = own && !pOwn, pCan = save.cash >= P.price;
+    const cls = buyPaint ? (pCan ? 'buyc' : 'no') : sel ? 'sel' : own ? '' : can ? 'buyc' : 'no';
+    const txt = buyPaint ? `Buy paint ${fmt(P.price)}` : sel ? 'Driving' : own ? 'Select' : `Buy ${fmt(c.price)}`;
     el.carCard.innerHTML = `<div class="cn">${c.name}<span class="mul">×${c.mult} cash</span></div>
       <div class="stats">${stat('Speed', c.speed / 44)}${stat('Accel', c.acc / 12)}${stat('Weight', c.mass / 2600)}</div>
       <div class="dots">${CARS.map((x, i) => `<i class="${i === carIdx ? 'on' : ''} ${save.owned.includes(x.id) ? 'own' : ''}"></i>`).join('')}</div>
-      <button class="cbtn ${sel ? 'sel' : own ? '' : can ? 'buyc' : 'no'}" id="cBtn">${sel ? 'Driving' : own ? 'Select' : `Buy ${fmt(c.price)}`}</button>`;
-    tap($('cBtn'), () => { if (sel) return; if (own) h.selectCar(c.id); else h.buyCar(c.id); });
-    h.previewCar(c.id);
+      <button class="cbtn ${cls}" id="cBtn">${txt}</button>`;
+    const btn = $('cBtn');
+    tap(btn, () => {
+      if (buyPaint) { const was = paintSel; paintSel = null; if (!h.paintCar(c.id, pv)) { paintSel = was; deny(btn); } return; }
+      if (sel) return;
+      if (own) h.selectCar(c.id);
+      else { const was = paintSel; h.buyCar(c.id); if (save.owned.includes(c.id) && was && save.paints.includes(was)) { paintSel = null; h.paintCar(c.id, was); } }
+    });
+    const st = pOwn ? (own ? (pv === cur ? '<em>✓ On your car</em>' : '') : '<em class="dim">Buy the car to paint it</em>') : `<em class="cost">${fmt(P.price)}</em>`;
+    el.paintBox.innerHTML = `<div class="plab"><span>PAINT</span><b>${P.name}</b>${st}</div>
+      <div class="sws">${PAINTS.map(p => `<button class="sw ${p.id === pv ? 'on' : ''} ${save.paints.includes(p.id) ? '' : 'lock'}" data-p="${p.id}" aria-label="${p.name}" style="background:${swatchBg(p, c.paint)}"></button>`).join('')}</div>`;
+    el.paintBox.querySelectorAll('.sw').forEach(b => tap(b, () => {
+      const id = b.dataset.p;
+      if (own && save.paints.includes(id)) { paintSel = null; if (id !== cur) h.paintCar(c.id, id); else { h.click(); render(); } return; }
+      paintSel = id === cur ? null : id; h.click(); render();
+    }));
+    h.previewCar(c.id, pv);
   }
   function render() {
     if (!save) return;
@@ -156,6 +190,7 @@ export function createUI(h) {
     el.gBest.textContent = `${Math.round(save.best)} m`;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     el.upList.classList.toggle('hidden', tab !== 'up'); el.carView.classList.toggle('hidden', tab !== 'car'); el.goalList.classList.toggle('hidden', tab !== 'goal');
+    el.paintBox.classList.toggle('hidden', tab !== 'car');
     if (tab === 'up') { renderUps(); h.previewCar(null); } else if (tab === 'goal') { renderGoals(); h.previewCar(null); } else renderCar();
     el.bSound.innerHTML = save.muted ? ICON.soundOff : ICON.sound;
     el.bMusic.innerHTML = save.music ? ICON.music : ICON.musicOff;
@@ -191,7 +226,7 @@ export function createUI(h) {
     },
     render(s) { save = s; render(); },
     flashCash() { el.gCash.parentElement.classList.remove('bump'); void el.gCash.offsetWidth; el.gCash.parentElement.classList.add('bump'); },
-    deny(btn) { const b = btn || el.bDrive; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); },
+    deny(btn) { deny(btn || el.bDrive); },
     // panel rectangle, so the 3D view can keep the car clear of it
     panelRect() { return el.garage.classList.contains('hidden') ? null : el.panel.getBoundingClientRect(); },
     hud(d) {

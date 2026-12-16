@@ -118,7 +118,8 @@ const PAINT_PARS = `
 varying vec3 vRest;
 uniform vec3 uStripeCol, uBandCol, uRustCol;
 uniform vec4 uStripe, uBand;
-uniform float uRust, uRustScale;
+uniform float uRust, uRustScale, uFlake, uFlip;
+uniform vec3 uFlipA, uFlipB, uFlipC;
 float ptHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float ptNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -128,6 +129,10 @@ float ptNoise(vec3 x) {
 `;
 const PAINT_FRAG = `
 float ptRust = 0.0;
+if (uFlip > 0.5) { // colour-shift paint: the colour depends on the angle you look at it from
+  float ptF = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  diffuseColor.rgb = mix(mix(uFlipA, uFlipB, smoothstep(0.05, 0.55, ptF)), uFlipC, smoothstep(0.5, 0.92, ptF));
+}
 if (dot(vRest, vRest) > 1e-6) {
   if (uStripe.w > 0.5) {
     float ax = abs(vRest.x), aw = fwidth(ax) + 1e-4;
@@ -148,14 +153,28 @@ if (dot(vRest, vRest) > 1e-6) {
   }
 }
 `;
+// metal flake: tiny tilted mirrors under the clear coat that glint as the light moves;
+// faded out once a flake gets smaller than a pixel so far-away cars don't shimmer
+const FLAKE_FRAG = `
+if (uFlake > 0.0 && dot(vRest, vRest) > 1e-6) {
+  vec3 fc = floor(vRest * 150.0);
+  vec3 fh = vec3(ptHash(fc), ptHash(fc + 17.31), ptHash(fc + 41.73)) - 0.5;
+  float fpx = length(fwidth(vRest)) * 150.0, fon = step(0.55, ptHash(fc + 7.77));
+  normal = normalize(normal + fh * uFlake * fon * (1.0 - smoothstep(0.35, 1.2, fpx)));
+}
+`;
+// colours for paints that change with the viewing angle: face-on, side-on, grazing
+const FLIP = { shift: [0x4c17c4, 0x0a9c97, 0xe2bf3a], pearl: [0xf6f3ec, 0xefdff0, 0xcfe9e3] };
 function paintShader(mat, S) {
-  const st = S.stripes != null, band = S.band != null, rust = S.rust || 0;
-  if (!st && !band && !rust) return mat;
+  const st = S.stripes != null, band = S.band != null, rust = S.rust || 0, fl = S.finish === 'flake', flip = FLIP[S.finish];
+  if (!st && !band && !rust && !fl && !flip) return mat;
   const by = S.bandY || [-0.08, 0.04];
   const u = {
     uStripeCol: { value: new THREE.Color(st ? S.stripes : 0) }, uStripe: { value: new THREE.Vector4(0.1, 0.28, S.H * 0.2, st ? 1 : 0) },
     uBandCol: { value: new THREE.Color(band ? S.band : 0) }, uBand: { value: new THREE.Vector4(by[0], by[1], S.W * 0.3, band ? 1 : 0) },
     uRustCol: { value: new THREE.Color(S.rustCol ?? 0x7a3f1d) }, uRust: { value: rust }, uRustScale: { value: S.rustScale || 1 },
+    uFlake: { value: fl ? 0.7 : 0 }, uFlip: { value: flip ? 1 : 0 },
+    uFlipA: { value: new THREE.Color(flip ? flip[0] : 0) }, uFlipB: { value: new THREE.Color(flip ? flip[1] : 0) }, uFlipC: { value: new THREE.Color(flip ? flip[2] : 0) },
   };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
@@ -163,11 +182,22 @@ function paintShader(mat, S) {
     sh.fragmentShader = PAINT_PARS + sh.fragmentShader
       .replace('#include <color_fragment>', PAINT_FRAG + '\n#include <color_fragment>')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.85, ptRust);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FLAKE_FRAG)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - ptRust;\n#endif');
   };
-  mat.customProgramCacheKey = () => `paint-${st}-${band}-${rust > 0}`;
+  mat.customProgramCacheKey = () => `paint-${st}-${band}-${rust > 0}-${fl}-${!!flip}`;
   return mat;
 }
+
+// how each kind of paint catches the light
+const FINISH = {
+  gloss: { metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 },
+  pearl: { metalness: 0.25, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 },
+  matte: { metalness: 0.08, roughness: 0.68, clearcoat: 0 },
+  flake: { metalness: 0.72, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.03 },
+  chrome: { metalness: 1, roughness: 0.24, clearcoat: 0, envMapIntensity: 1.5 },
+  shift: { metalness: 0.6, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.04 },
+};
 
 // rounded lamp lens facing +z, centred on the origin
 function lampGeo(w, h, d, round) {
@@ -329,8 +359,9 @@ export class Car {
   build() {
     const S = this.S, F = this.F, root = this.root;
     if (!sharedTex) sharedTex = { head: TX.dummyHead() };
-    const paint = this.mat(paintShader(new THREE.MeshPhysicalMaterial({ color: S.paint, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, vertexColors: true }), S));
-    const paintDS = this.mat(paintShader(new THREE.MeshPhysicalMaterial({ color: S.paint, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, vertexColors: true, side: THREE.DoubleSide }), S));
+    const pm = { color: S.paint, vertexColors: true, ...(FINISH[S.finish] || FINISH.gloss) };
+    const paint = this.mat(paintShader(new THREE.MeshPhysicalMaterial(pm), S));
+    const paintDS = this.mat(paintShader(new THREE.MeshPhysicalMaterial({ ...pm, side: THREE.DoubleSide }), S));
     const roofMat = S.roof ? this.mat(new THREE.MeshPhysicalMaterial({ color: S.roof, metalness: 0.2, roughness: 0.35, clearcoat: 1, vertexColors: true, side: THREE.DoubleSide })) : paintDS;
     const trim = this.mat(new THREE.MeshStandardMaterial({ color: S.trim, metalness: 0.6, roughness: 0.35 }));
     const dark = this.mat(new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.75, vertexColors: true, side: THREE.DoubleSide }));

@@ -1,7 +1,7 @@
 // Ramp Wreck: start-up, game states, camera, physics stepping, scoring and saving.
 import * as THREE from '../vendor/three.min.js';
 import RAPIER from '../vendor/rapier.mjs';
-import { GRAVITY, UPS, CARS, upCost, carById, PAY, loadSave, writeSave, missionInfo, nextMission } from './data.js';
+import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, missionInfo, nextMission } from './data.js';
 import { setAniso } from './textures.js';
 import * as SND from './audio.js';
 import { createWorld, PIT, PIT_TOP } from './world.js';
@@ -73,13 +73,26 @@ const H = {
     SND.play.record(); ui.flashCash(); ui.render(S);
   },
   selectCar(id) { if (!S.owned.includes(id)) return; S.car = id; writeSave(S); SND.play.click(); ui.render(S); },
-  previewCar(id) { previewId = id; if (state === 'garage') showGarageCar(id || S.car); },
+  // paint: owned paint goes straight on; a new one is bought first
+  paintCar(id, pid) {
+    if (!S.owned.includes(id)) return;
+    const p = paintById(pid);
+    if (!S.paints.includes(p.id)) {
+      if (S.cash < p.price) { SND.play.deny(); return false; }
+      S.cash -= p.price; S.paints.push(p.id); SND.play.record(); ui.flashCash();
+    } else SND.play.spray();
+    if (p.id === 'stock') delete S.paint[id]; else S.paint[id] = p.id;
+    writeSave(S); ui.render(S);
+    return true;
+  },
+  previewCar(id, pid) { previewId = id; if (state === 'garage') showGarageCar(id || S.car, pid); },
 };
 
-function showGarageCar(id) {
-  if (car && car.S.id === id && !car.launched) return;
+const paintOf = id => (S.paint && S.paint[id]) || 'stock';
+function showGarageCar(id, pid = paintOf(id)) {
+  if (car && car.S.id === id && car.S.paintId === pid && !car.launched) return;
   if (car) car.dispose();
-  car = new Car(carById(id), W.scene);
+  car = new Car(carSpec(id, pid), W.scene);
   W.scene.add(car.group);
   parkOnTurntable();
 }
@@ -106,7 +119,7 @@ async function startRun() {
   rw.timestep = 1 / 60;
   W.addStatic(rw, RAPIER);
   props.spawn(rw, RAPIER);
-  car = new Car(carById(S.car), W.scene);
+  car = new Car(carSpec(S.car, paintOf(S.car)), W.scene);
   W.scene.add(car.group);
   car.startRails(W.track, S.up);
   run = { t: 0, countdown: 3.2, beep: 4, launched: false, landed: false, landZ: 0, smashed: 0, smashCash: 0, booms: 0, slowUsed: false, restT: 0, endT: null, forceEnd: false, sinceLaunch: 0, sinceLand: 0, smokeT: 0, rpm: 0.2, maxSpeed: 0, clean: false, goalsDone: [], boostK: 0, hurt: 0, pins: 0, strikes: 0 };
@@ -613,7 +626,7 @@ window.__rw = {
   get state() { return state; }, get car() { return car; }, get run() { return run; }, get S() { return S; }, get W() { return W; }, get props() { return props; },
   input, drive: () => H.drive(), again: () => H.again(), garage: () => H.garage(), end: () => H.endRun(), buy: id => H.buyUp(id),
   get camera() { return camera; }, get fx() { return fx; }, get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
-  showCar(id) { previewId = id; showGarageCar(id); },
+  showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
   cheer: k => W.stands.cheer(k), setTime: t => W.setTime(t),
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };

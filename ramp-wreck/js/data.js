@@ -45,6 +45,34 @@ export const CARS = [
 ];
 export const carById = id => CARS.find(c => c.id === id) || CARS[0];
 
+// Paint jobs: bought once, then free on every car. 'stock' is each car's own colour.
+// fin is how the paint catches the light (FINISH in car.js).
+export const PAINTS = [
+  { id: 'stock', name: 'Factory', price: 0 },
+  { id: 'red', name: 'Candy Red', price: 250, col: 0xd0121c, fin: 'gloss' },
+  { id: 'lime', name: 'Toxic Lime', price: 400, col: 0x7ccf1f, fin: 'gloss' },
+  { id: 'pink', name: 'Hot Pink', price: 600, col: 0xff4f9a, fin: 'gloss' },
+  { id: 'pearl', name: 'Pearl White', price: 900, col: 0xf1eee6, fin: 'pearl' },
+  { id: 'navy', name: 'Midnight Blue', price: 1500, col: 0x13307e, fin: 'flake' },
+  { id: 'matte', name: 'Matte Black', price: 2000, col: 0x1d1e22, fin: 'matte' },
+  { id: 'purple', name: 'Purple Flake', price: 3500, col: 0x6a24d6, fin: 'flake' },
+  { id: 'gold', name: 'Gold Chrome', price: 7000, col: 0xffb43a, fin: 'chrome' },
+  { id: 'shift', name: 'Chameleon', price: 12000, col: 0x0a9c97, fin: 'shift' },
+];
+export const paintById = id => PAINTS.find(p => p.id === id) || PAINTS[0];
+const lum = c => (0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255)) / 255;
+const near = (a, b) => Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) < 150;
+// a car's build spec with a paint job on it; fresh paint covers the rust
+export function carSpec(id, paintId = 'stock') {
+  const c = carById(id), p = paintById(paintId);
+  if (p.id === 'stock') return { ...c, paintId: 'stock' };
+  const s = { ...c, paintId: p.id, paint: p.col, finish: p.fin, rust: 0 };
+  if (s.stripes != null) s.stripes = lum(p.col) < 0.25 ? 0xf3f3f0 : 0x17161b; // keep racing stripes visible
+  if (s.band != null && near(p.col, s.band)) s.band = lum(p.col) < 0.6 ? 0xffffff : 0x17161b;
+  if (s.roof != null && near(p.col, s.roof)) s.roof = lum(p.col) < 0.5 ? 0xfbfbf8 : 0x18181c; // two-tone stays two-tone
+  return s;
+}
+
 // Smashable things on the landing field. thr: speed change (m/s) that counts as smashed.
 export const PROPS = {
   crate: { val: 8, thr: 4, mass: 40, size: [0.9, 0.9, 0.9] },
@@ -87,7 +115,7 @@ export function nextMission(ms) {
 export const missionInfo = (ms, k) => { const t = ms.tier[k] || 0, m = MISSIONS[k]; return { kind: k, tier: t, target: m.steps[t], text: m.text(m.steps[t]), reward: missionReward(t), stat: m.stat }; };
 
 const KEY = 'ramp-wreck-save-v1';
-export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', ms: { tier: {}, active: [...FIRST_GOALS] } });
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', paints: ['stock'], paint: {}, ms: { tier: {}, active: [...FIRST_GOALS] } });
 
 export function loadSave(data) {
   let d = data && data.up ? data : null;
@@ -99,6 +127,8 @@ export function loadSave(data) {
     if (['day', 'dusk', 'night'].includes(d.time)) f.time = d.time;
     if (Array.isArray(d.owned)) f.owned = [...new Set(['hatch', ...d.owned.filter(id => CARS.some(c => c.id === id))])];
     if (f.owned.includes(d.car)) f.car = d.car;
+    if (Array.isArray(d.paints)) f.paints = [...new Set(['stock', ...d.paints.filter(id => PAINTS.some(p => p.id === id))])];
+    if (d.paint && typeof d.paint === 'object') for (const c of CARS) if (f.paints.includes(d.paint[c.id]) && d.paint[c.id] !== 'stock') f.paint[c.id] = d.paint[c.id];
     for (const u of UPS) f.up[u.id] = Math.min(u.max, Math.max(0, Math.floor(+(d.up && d.up[u.id]) || 0)));
     if (d.ms && typeof d.ms === 'object') {
       for (const k in MISSIONS) { const t = Math.floor(+(d.ms.tier && d.ms.tier[k]) || 0); if (t > 0) f.ms.tier[k] = Math.min(MISSIONS[k].steps.length, t); }

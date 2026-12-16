@@ -170,6 +170,12 @@ export const play = {
   record() { if (!ok()) return; const t = ac.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.32, 0.16, 'square')); },
   deny() { if (!ok()) return; tone(ac.currentTime, 220, 180, 0.18, 0.18, 'square'); },
   swoosh() { if (!ok()) return; burst(ac.currentTime, 0.32, 0.28, 'bandpass', 800, 1, null, 2600); },
+  spray() { // spray can: a quick rattle, then the hiss
+    if (!ok()) return; const t = ac.currentTime;
+    for (let i = 0; i < 3; i++) { const f = 2300 + R() * 700; tone(t + i * 0.05, f, f * 0.9, 0.03, 0.07, 'square'); }
+    burst(t + 0.15, 0.45, 0.34, 'highpass', 4300);
+    burst(t + 0.15, 0.45, 0.14, 'bandpass', 7200, 0.8);
+  },
   pin(s = 0.5) { // hollow plastic clack
     if (!ok()) return; const t = ac.currentTime, f = 880 + R() * 260;
     burst(t, 0.07, 0.3 + s * 0.3, 'bandpass', 2300 + R() * 500, 2.2);

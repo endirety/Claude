@@ -47,6 +47,11 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .best { margin-top: 9px; font-weight: 700; font-size: 13px; color: rgba(255, 255, 255, .8); text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
 .best b { color: #fff; }
 .tright { display: flex; gap: 8px; align-items: center; }
+.tbtns { display: flex; gap: 8px; }
+@media (max-width: 470px) { /* narrow phones: buttons go under the cash */
+  .tright { flex-direction: column; align-items: flex-end; }
+  .tbtns .icon { width: 38px; height: 38px; }
+}
 .cash { display: flex; align-items: center; gap: 7px; height: 42px; padding: 0 15px 0 8px; border-radius: 21px; background: var(--glass); border: 1px solid var(--line);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-family: 'Lilita One', Impact, sans-serif; font-size: 22px; color: var(--cash); }
 .cash svg { width: 26px; height: 26px; display: block; }
@@ -101,6 +106,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .cbtn { width: 100%; height: 46px; border-radius: 13px; font-family: 'Lilita One', Impact, sans-serif; font-size: 20px; background: #fff; color: #17131d; box-shadow: 0 3px 0 #9a9aa5; }
 .cbtn.sel { background: rgba(99, 227, 145, .15); color: #7ee8a0; box-shadow: none; }
 .cbtn.buyc { background: linear-gradient(#ffe066, #ffc21a); color: #2a1a00; box-shadow: 0 3px 0 #b47d00; }
+.paintbox { flex: none; display: flex; flex-direction: column; gap: 7px; padding: 2px 2px 0; }
+.plab { display: flex; align-items: baseline; gap: 8px; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: var(--dim); white-space: nowrap; }
+.plab b { font-size: 14px; letter-spacing: .2px; color: #fff; }
+.plab em { margin-left: auto; font-style: normal; font-size: 12px; letter-spacing: .2px; color: #7ee8a0; overflow: hidden; text-overflow: ellipsis; }
+.plab em.cost { color: var(--cash); font-size: 13px; } .plab em.dim { color: var(--dim); font-weight: 700; }
+.sws { display: flex; justify-content: space-between; gap: 4px; }
+.sw { position: relative; flex: 0 1 32px; max-width: 32px; aspect-ratio: 1; border-radius: 50%; padding: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 2px 5px rgba(0, 0, 0, .45); transition: transform .15s, box-shadow .15s; }
+.sw.on { transform: scale(1.1); box-shadow: 0 0 0 2px #15121b, 0 0 0 4px #fff, 0 3px 8px rgba(0, 0, 0, .5); }
+.sw.lock::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: #15121b center / 9px no-repeat
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffd23f' d='M6.5 10.5V7.8a5.5 5.5 0 0 1 11 0v2.7h1.2V22H5.3V10.5zm2.8 0h5.4V7.8a2.7 2.7 0 0 0-5.4 0z'/%3E%3C/svg%3E"); }
 
 /* hud */
 .hudtop { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none !important;
@@ -257,9 +273,11 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
     <div><div class="logo">RAMP<span>WRECK</span></div><div class="best">Best jump <b id="gBest">0 m</b></div></div>
     <div class="tright">
       <div class="cash"><span id="icoCoin"></span><b id="gCash">$0</b></div>
-      <button class="icon" id="bSound" aria-label="Sound"></button>
-      <button class="icon" id="bMusic" aria-label="Music"></button>
-      <button class="icon" id="bTime" aria-label="Time of day"></button>
+      <div class="tbtns">
+        <button class="icon" id="bSound" aria-label="Sound"></button>
+        <button class="icon" id="bMusic" aria-label="Music"></button>
+        <button class="icon" id="bTime" aria-label="Time of day"></button>
+      </div>
     </div>
   </div>
   <div class="panel" id="gPanel">
@@ -271,6 +289,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
       <div class="carcard" id="carCard"></div>
       <button class="arrow" id="cNext" aria-label="Next car">›</button>
     </div>
+    <div id="paintBox" class="paintbox hidden"></div>
     <button id="bDrive" class="drive">DRIVE</button>
   </div>
 </div>
