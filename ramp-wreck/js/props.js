@@ -55,13 +55,16 @@ function coneGeo() {
 // a giant bowling pin (1.9 m), centred on its middle so it matches the physics body; red bands round the neck
 function pinGeo() {
   const key = [[0.001, 0], [0.13, 0], [0.21, 0.1], [0.275, 0.3], [0.302, 0.56], [0.282, 0.8], [0.215, 1.04], [0.128, 1.24], [0.114, 1.36], [0.138, 1.52], [0.16, 1.68], [0.148, 1.8], [0.098, 1.875], [0.001, 1.9]];
-  const pts = new THREE.SplineCurve(key.map(([x, y]) => new THREE.Vector2(x, y))).getSpacedPoints(110);
-  const geo = new THREE.LatheGeometry(pts, 22).translate(0, -0.95, 0);
-  const p = geo.attributes.position, col = new Float32Array(p.count * 3), w = new THREE.Color(0xf6f3ec), red = new THREE.Color(0xd3202c);
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) + 0.95, c = (y > 1.2 && y < 1.27) || (y > 1.34 && y < 1.41) ? red : w;
-    col.set([c.r, c.g, c.b], i * 3);
-  }
+  const curve = new THREE.SplineCurve(key.map(([x, y]) => new THREE.Vector2(x, y))), fine = curve.getSpacedPoints(400);
+  // a light profile, plus rows right at the edges of the two red bands so they stay crisp
+  const edges = [1.2, 1.27, 1.34, 1.41], red = y => (y > 1.2 && y < 1.27) || (y > 1.34 && y < 1.41);
+  const xAt = y => { for (let i = 1; i < fine.length; i++) if (fine[i].y >= y) { const a = fine[i - 1], b = fine[i], t = (y - a.y) / (b.y - a.y || 1); return a.x + (b.x - a.x) * t; } return 0.001; };
+  const pts = curve.getSpacedPoints(40).filter(v => edges.every(e => Math.abs(v.y - e) > 0.02));
+  for (const e of edges) for (const d of [-0.001, 0.001]) pts.push(new THREE.Vector2(xAt(e + d), e + d));
+  pts.sort((a, b) => a.y - b.y);
+  const geo = new THREE.LatheGeometry(pts, 16).translate(0, -0.95, 0);
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3), w = new THREE.Color(0xf6f3ec), rc = new THREE.Color(0xd3202c);
+  for (let i = 0; i < p.count; i++) { const c = red(p.getY(i) + 0.95) ? rc : w; col.set([c.r, c.g, c.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
 }

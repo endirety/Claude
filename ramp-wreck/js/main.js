@@ -547,6 +547,7 @@ function frame(now) {
   fx.update(dt * (state === 'garage' ? 1 : timeScale), camera, innerWidth, innerHeight);
   updateCamera(dt);
   W.update(dt, car && state !== 'garage' ? car.group.position : _v.set(PIT.x, 0, PIT.z), camera);
+  renderer.info.reset();
   if (post) post.render(W.scene, camera); else renderer.render(W.scene, camera);
   adapt(dt);
 }
@@ -566,6 +567,7 @@ async function start(hot) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.info.autoReset = false; // counted per frame, across the bloom passes too
     prMax = Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2); pr = prMax;
     renderer.setPixelRatio(pr);
     setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -632,6 +634,7 @@ window.__rw = {
   get camera() { return camera; }, get fx() { return fx; }, get ui() { return ui; }, get bloom() { return !!post; }, get post() { return post; }, setBloom, audioLevel: () => SND.meter(), phoneShare: () => SND.phoneShare(), get audioState() { return SND.state(); }, setFreeCam(c) { freeCam = c && { pos: new THREE.Vector3().copy(c.pos), look: new THREE.Vector3().copy(c.look), fov: c.fov }; },
   showCar(id, pid) { previewId = id; showGarageCar(id, pid); },
   cheer: k => W.stands.cheer(k), setTime: t => W.setTime(t),
+  info: () => { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs.length, pr: renderer.getPixelRatio() }; },
   setSave(d) { S = loadSave(d); writeSave(S); W.buildTrack(S.up.ramp); ui.render(S); placeBestFlag(); if (state === 'garage') showGarageCar(S.car); },
 };
 

@@ -314,10 +314,12 @@ export function createWorld(renderer, opt = {}) {
     rocks.castShadow = true;
 
     const cactus = [];
-    const cyl = (r0, r1, h, x, y, z) => cactus.push(new THREE.CylinderGeometry(r0, r1, h, 9).translate(x, y, z), new THREE.SphereGeometry(r0, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, y + h / 2, z));
+    // ribbed tubes with domed tops; the hidden end caps are left out to keep the triangle count down
+    const ribs = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), k = 1 - 0.18 * (0.5 + 0.5 * Math.cos(6 * Math.atan2(z, x))); p.setX(i, x * k); p.setZ(i, z * k); } g.computeVertexNormals(); return g; };
+    const cyl = (r0, r1, h, x, y, z) => cactus.push(ribs(new THREE.CylinderGeometry(r0, r1, h, 12, 1, true)).translate(x, y, z), ribs(new THREE.SphereGeometry(r0, 12, 3, 0, Math.PI * 2, 0, Math.PI / 2)).translate(x, y + h / 2, z));
     cyl(0.33, 0.4, 5, 0, 2.5, 0);
-    cyl(0.22, 0.22, 1.9, 0.85, 3.35, 0); cactus.push(new THREE.CylinderGeometry(0.22, 0.22, 0.75, 9).rotateZ(Math.PI / 2).translate(0.45, 2.4, 0));
-    cyl(0.2, 0.2, 1.4, -0.75, 2.6, 0); cactus.push(new THREE.CylinderGeometry(0.2, 0.2, 0.6, 9).rotateZ(Math.PI / 2).translate(-0.4, 1.9, 0));
+    cyl(0.22, 0.22, 1.9, 0.85, 3.35, 0); cactus.push(new THREE.CylinderGeometry(0.22, 0.22, 0.75, 8, 1, true).rotateZ(Math.PI / 2).translate(0.45, 2.4, 0));
+    cyl(0.2, 0.2, 1.4, -0.75, 2.6, 0); cactus.push(new THREE.CylinderGeometry(0.2, 0.2, 0.6, 8, 1, true).rotateZ(Math.PI / 2).translate(-0.4, 1.9, 0));
     const cacti = new THREE.InstancedMesh(merge(cactus), new THREE.MeshStandardMaterial({ roughness: 0.75 }), 170);
     place(cacti, 170, 0.55, 1.35, 420, 0, ['#5b8f3d', '#4f8236', '#6a9a45']);
     cacti.castShadow = true;
