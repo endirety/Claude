@@ -46,6 +46,7 @@ export const ICON = {
   mtn: svg('<path d="M14.2 4.5 22.5 19.5h-21l6.1-10 3.4 5.3z"/><path d="M14.2 4.5l2.6 4.7-1.4 1.1-1.2-1.3-1.3 1.6-.9-1.1z" fill="rgba(255,255,255,.55)"/>'),
   lock: svg('<rect x="5" y="10.5" width="14" height="11" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6"/>'),
   check: svg('<path d="M4.5 12.8l4.6 4.6L19.8 6.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  gift: svg('<rect x="3.6" y="10.2" width="16.8" height="10.6" rx="1.6"/><rect x="2.4" y="6.8" width="19.2" height="4.4" rx="1.3"/><path d="M12 6.8v14" stroke="#0005" stroke-width="2.6"/><path d="M12 6.8C10.4 3.2 6.4 2.9 6.5 5.2c.1 1.6 3 1.6 5.5 1.6zM12 6.8c1.6-3.6 5.6-3.9 5.5-1.6-.1 1.6-3 1.6-5.5 1.6z" fill="none" stroke="currentColor" stroke-width="1.9"/>'),
   gear: svg('<circle cx="12" cy="12" r="8.1" fill="none" stroke="currentColor" stroke-width="3.4" stroke-dasharray="3.2 3.16"/><circle cx="12" cy="12" r="6.1" fill="none" stroke="currentColor" stroke-width="3"/>'),
   buzz: svg('<rect x="7.6" y="3" width="8.8" height="18" rx="2.2"/><path d="M3.6 8.2v7.6M20.4 8.2v7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="10.3" y="17.4" width="3.4" height="1.6" rx=".8" fill="#0004"/>'),
   shake: svg('<path d="M4 8.6h3.6l1.7-2.6h5.4l1.7 2.6H20a1.4 1.4 0 0 1 1.4 1.4v8.4a1.4 1.4 0 0 1-1.4 1.4H4a1.4 1.4 0 0 1-1.4-1.4V10A1.4 1.4 0 0 1 4 8.6z"/><circle cx="12" cy="14" r="3.4" fill="#0005"/><circle cx="12" cy="14" r="2" />'),
@@ -240,6 +241,7 @@ export function createUI(h) {
     bShot: $('bShot'), shot: $('shot'), shotImg: $('shotImg'), bShotBack: $('bShotBack'), bShare: $('bShare'),
     boostList: $('boostList'), hBoost: $('hBoost'), bArena: $('bArena'), arenas: $('arenas'), arenaList: $('arenaList'),
     bSet: $('bSet'), settings: $('settings'), setList: $('setList'),
+    bGift: $('bGift'), gift: $('gift'), gBox: $('gBox'), gRew: $('gRew'), gConf: $('gConf'), gTitle: $('gTitle'), bGiftOk: $('bGiftOk'),
   };
   // speed-line frames: thin streaks round the screen edge, cycled to flicker
   const spdI = [...el.spd.children];
@@ -351,6 +353,61 @@ export function createUI(h) {
   tap(el.bSet, () => { if (h.openSettings() === false) return; renderSettings(); st.open = true; el.settings.classList.remove('hidden'); requestAnimationFrame(() => el.settings.classList.add('on')); });
   tap($('bSetX'), () => { h.click(); closeSettings(); });
   el.settings.addEventListener('click', e => { if (e.target === el.settings) { h.click(); closeSettings(); } });
+  // the free gift: a chip under the arena button counts down, then wobbles; tapping it opens the box
+  const gf = { open: false, timers: [], g: null };
+  const later = (ms, fn) => gf.timers.push(setTimeout(fn, ms));
+  const clock = ms => { const t = Math.ceil(ms / 1000), hh = Math.floor(t / 3600), mm = Math.floor(t / 60) % 60, ss = t % 60; return `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`; };
+  function renderGift() {
+    if (!save) return;
+    const show = save.runs >= 1, left = save.giftAt - Date.now(), ready = left <= 0;
+    el.bGift.classList.toggle('hidden', !show);
+    if (!show) return;
+    const html = ready ? `${ICON.gift}<span>FREE GIFT</span>` : `${ICON.gift}<span>${clock(left)}</span>`;
+    if (el.bGift.innerHTML !== html) el.bGift.innerHTML = html;
+    el.bGift.classList.toggle('ready', ready);
+  }
+  setInterval(() => { if (!el.garage.classList.contains('hidden')) renderGift(); }, 1000);
+  const confetti = () => {
+    const cols = ['#ff4f9a', '#ffd54a', '#52c6ff', '#7ee8a0', '#ff7d2c', '#b994ff', '#ffffff'];
+    let html = '';
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 130;
+      html += `<i style="--x:${(Math.cos(a) * d).toFixed(0)}px;--y:${(Math.sin(a) * d * 0.8 - 60).toFixed(0)}px;--r:${(Math.random() * 900 - 450).toFixed(0)}deg;--c:${cols[i % cols.length]};--d:${(Math.random() * 0.12).toFixed(2)}s"></i>`;
+    }
+    el.gConf.innerHTML = html;
+  };
+  function openGift() {
+    const g = h.openGift();
+    if (!g) { deny(el.bGift); return; }
+    gf.open = true; gf.g = g; gf.timers.forEach(clearTimeout); gf.timers = [];
+    el.gift.classList.remove('open', 'done'); el.gConf.innerHTML = ''; el.gTitle.textContent = 'FREE GIFT!';
+    el.gBox.classList.remove('wob'); void el.gBox.offsetWidth;
+    if (g.boost) {
+      const b = BOOSTS.find(x => x.id === g.boost);
+      el.gRew.innerHTML = `<div class="gbig ic-b-${b.id}">${ICON['b_' + b.id]}</div><b>${b.name}</b><small>Free boost, ready for your next run</small>`;
+    } else el.gRew.innerHTML = `<div class="gcash">${ICON.coin}<span id="gAmt">$0</span></div>${g.mult > 1 ? `<div class="glucky">×${g.mult} BONUS!</div>` : ''}`;
+    el.gift.classList.remove('hidden'); requestAnimationFrame(() => el.gift.classList.add('on'));
+    later(450, () => el.gBox.classList.add('wob'));
+    [520, 690, 860, 1100, 1300, 1500].forEach(t => later(t, () => h.tick()));
+    later(1800, () => {
+      el.gift.classList.add('open'); confetti(); h.giftPop(); el.gTitle.textContent = g.boost ? 'FREE BOOST!' : { 3: 'JACKPOT!', 2: 'BIG GIFT!', 1.5: 'NICE ONE!' }[g.mult] || 'FREE GIFT!';
+      if (!g.boost) { // the cash counts up
+        const amt = $('gAmt'), t0 = performance.now(), dur = 750;
+        const step = () => { const k = Math.min(1, (performance.now() - t0) / dur), e = 1 - (1 - k) ** 3; amt.textContent = fmt(g.cash * e); if (k < 1 && gf.open) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      }
+    });
+    later(2500, () => el.gift.classList.add('done'));
+  }
+  function closeGift() {
+    if (!gf.open) return;
+    gf.open = false; gf.timers.forEach(clearTimeout); gf.timers = [];
+    el.gift.classList.remove('on');
+    setTimeout(() => { if (!gf.open) { el.gift.classList.add('hidden'); el.gift.classList.remove('open', 'done'); el.gConf.innerHTML = ''; } }, 260);
+    h.giftDone(gf.g); gf.g = null; renderGift();
+  }
+  tap(el.bGift, () => { if (el.bGift.classList.contains('ready')) openGift(); else { h.click(); deny(el.bGift); } });
+  tap(el.bGiftOk, () => closeGift());
   // swipe between cars
   let sx = null;
   el.carView.addEventListener('pointerdown', e => { sx = e.clientX; });
@@ -439,6 +496,7 @@ export function createUI(h) {
     el.bSound.classList.toggle('off', save.muted); el.bMusic.classList.toggle('off', !save.music);
     el.bTime.innerHTML = ICON[save.time] || ICON.day;
     el.bSet.innerHTML = ICON.gear;
+    renderGift();
     el.bArena.innerHTML = `${ICON.mtn}<span>${arenaById(save.arena).name}</span><i class="chev"></i>`;
     el.bArena.classList.toggle('new', !!save.newArena);
   }
@@ -454,7 +512,7 @@ export function createUI(h) {
       el.hud.classList.toggle('hidden', state !== 'run' && state !== 'countdown');
       el.results.classList.toggle('hidden', state !== 'results');
       if (state !== 'results') closeShot();
-      if (state !== 'garage') { closeArenas(); closeSettings(); }
+      if (state !== 'garage') { closeArenas(); closeSettings(); closeGift(); }
       // replay: letterbox bars slide in once the overlay is showing
       el.replay.classList.toggle('hidden', state !== 'replay');
       if (state === 'replay') { el.rpSlow.classList.remove('on'); requestAnimationFrame(() => requestAnimationFrame(() => el.replay.classList.add('on'))); }
@@ -524,8 +582,9 @@ export function createUI(h) {
     flash(a = 0.6) { el.flash.style.transition = 'none'; el.flash.style.opacity = a; void el.flash.offsetWidth; el.flash.style.transition = 'opacity .5s'; el.flash.style.opacity = 0; },
     fade(on) { el.fade.classList.toggle('on', on); },
     get shotOpen() { return shot.open; },
-    get sheetOpen() { return ar.open || st.open; },
-    closeSheets() { closeArenas(); closeSettings(); },
+    get sheetOpen() { return ar.open || st.open || gf.open; },
+    closeSheets() { closeArenas(); closeSettings(); if (el.gift.classList.contains('done')) closeGift(); },
+    get giftOpen() { return gf.open; },
     closeShot,
     // show the share card (a canvas): it becomes a JPEG file for the share sheet
     openShot(card, text) {

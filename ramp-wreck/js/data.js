@@ -23,6 +23,14 @@ export const BOOSTS = [
   { id: 'lucky', name: 'Lucky Horseshoe', base: 150, info: '×1.5 cash for one run' },
 ];
 export const boostById = id => BOOSTS.find(b => b.id === id);
+// a free gift in the garage every few hours: cash that grows with the best jump (now and then a lucky ×1.5 to ×3), or a boost
+export const GIFT_EVERY = 4 * 3600e3;
+export function rollGift(best, armed, r = Math.random) {
+  const free = BOOSTS.filter(b => !armed.includes(b.id));
+  if (free.length && r() < 0.22) return { boost: free[Math.floor(r() * free.length)].id };
+  const x = r(), mult = x < 0.06 ? 3 : x < 0.2 ? 2 : x < 0.45 ? 1.5 : 1;
+  return { cash: Math.round((120 + Math.min(best, 1500) * 1.6) * mult / 10) * 10, mult };
+}
 
 // Arenas: where the ramp stands. One opens up when the best jump reaches `unlock` metres.
 // grip: how well tyres hold on the landing field (on ice the car slides on and on); ground: its friction
@@ -147,7 +155,7 @@ export const missionInfo = (ms, k) => { const t = ms.tier[k] || 0, m = MISSIONS[
 const KEY = 'ramp-wreck-save-v1';
 // graphics: auto lets the game lower the glow and resolution when frames run slow; fast starts low; best keeps everything on
 export const GFX = ['auto', 'fast', 'best'];
-export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', times: {}, paints: ['stock'], paint: {}, armed: [], arena: 'desert', newArena: false, haptics: true, shake: true, gfx: 'auto', ms: { tier: {}, active: [...FIRST_GOALS] } });
+export const freshSave = () => ({ cash: 0, car: 'hatch', owned: ['hatch'], up: { engine: 0, nitro: 0, ramp: 0, wings: 0, sponsor: 0 }, best: 0, runs: 0, muted: false, music: true, hint: 2, time: 'day', times: {}, paints: ['stock'], paint: {}, armed: [], arena: 'desert', newArena: false, haptics: true, shake: true, gfx: 'auto', giftAt: 0, ms: { tier: {}, active: [...FIRST_GOALS] } });
 
 export function loadSave(data) {
   let d = data && data.up ? data : null;
@@ -169,6 +177,7 @@ export function loadSave(data) {
     f.time = arenaTime(f, f.arena);
     f.newArena = !!d.newArena;
     f.haptics = d.haptics !== false; f.shake = d.shake !== false; if (GFX.includes(d.gfx)) f.gfx = d.gfx;
+    f.giftAt = Math.min(Math.max(0, +d.giftAt || 0), Date.now() + GIFT_EVERY); // a clock turned back doesn't lock the gift for days
     if (d.ms && typeof d.ms === 'object') {
       for (const k in MISSIONS) { const t = Math.floor(+(d.ms.tier && d.ms.tier[k]) || 0); if (t > 0) f.ms.tier[k] = Math.min(MISSIONS[k].steps.length, t); }
       const act = Array.isArray(d.ms.active) ? d.ms.active.filter(k => MISSIONS[k] && (f.ms.tier[k] || 0) < MISSIONS[k].steps.length) : [];

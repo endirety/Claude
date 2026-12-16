@@ -329,6 +329,55 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .acard { flex: 1; min-width: 0; }
   .acard .art, .alock { aspect-ratio: 2.3 / 1; }
 }
+/* free gift */
+.giftb { position: relative; margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px 0 7px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-weight: 800; font-size: 13px; letter-spacing: .3px; color: rgba(255, 255, 255, .78); font-variant-numeric: tabular-nums; }
+.giftb svg { width: 19px; height: 19px; fill: rgba(255, 255, 255, .5); color: rgba(255, 255, 255, .5); }
+.giftb.ready { color: #3b1d00; background: linear-gradient(#ffe066, #ffb21a); border-color: rgba(255, 255, 255, .5); box-shadow: 0 3px 0 #b36b00, 0 0 18px rgba(255, 190, 40, .55);
+  font-family: 'Lilita One', Impact, sans-serif; font-weight: 400; font-size: 15px; letter-spacing: .6px; animation: giftwob 2.4s ease-in-out infinite; }
+.giftb.ready svg { fill: #e0264f; color: #8a4a00; }
+@keyframes giftwob { 0%, 64%, 100% { transform: none; } 70% { transform: rotate(-6deg) scale(1.06); } 76% { transform: rotate(6deg) scale(1.06); } 82% { transform: rotate(-4deg); } 88% { transform: rotate(3deg); } }
+#gift { position: fixed; inset: 0; z-index: 32; display: grid; place-items: center; pointer-events: auto; padding: calc(14px + var(--sat)) 14px calc(14px + var(--sab));
+  background: radial-gradient(circle at 50% 42%, rgba(70, 30, 90, .82), rgba(8, 6, 12, .92) 70%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .25s; }
+#gift.on { opacity: 1; }
+.gwrap { width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.gtitle, .gok { position: relative; z-index: 1; }
+.gtitle { font-family: 'Lilita One', Impact, sans-serif; font-size: 40px; letter-spacing: 1px; color: #ffd54a; text-shadow: 0 4px 0 #a86b00, 0 8px 22px rgba(0, 0, 0, .5); transform: rotate(-3deg); }
+.gstage { position: relative; width: 100%; height: 300px; display: grid; place-items: center; pointer-events: none; }
+.grays { position: absolute; left: 50%; top: 46%; width: 440px; height: 440px; margin: -220px 0 0 -220px; border-radius: 50%; opacity: 0; transform: scale(.4);
+  background: repeating-conic-gradient(rgba(255, 214, 90, .34) 0 9deg, transparent 9deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%); mask: radial-gradient(circle, #000 18%, transparent 68%); transition: opacity .5s, transform .6s cubic-bezier(.2, 1.4, .4, 1); }
+#gift.open .grays { opacity: 1; transform: scale(1); animation: grspin 9s linear infinite; }
+@keyframes grspin { to { rotate: 360deg; } }
+.gbox { position: relative; width: 170px; height: 170px; animation: cardin .5s cubic-bezier(.2, 1.4, .4, 1); }
+.gbox.wob { animation: gshake 1.35s ease-in-out; }
+@keyframes gshake { 0%, 100% { transform: none; } 12% { transform: rotate(-9deg) scale(1.04); } 24% { transform: rotate(8deg) scale(1.06); } 36% { transform: rotate(-7deg) scale(1.03); }
+  50% { transform: scale(.93, 1.06); } 62% { transform: rotate(10deg) scale(1.1); } 74% { transform: rotate(-10deg) scale(1.12); } 86% { transform: scale(1.18, .86); } }
+.gbody { position: absolute; left: 12px; bottom: 6px; width: 146px; }
+.glid { position: absolute; left: 0; top: 18px; width: 170px; transition: transform .7s cubic-bezier(.15, .9, .3, 1), opacity .7s; }
+#gift.open .glid { transform: translate(34px, -190px) rotate(38deg); opacity: 0; }
+#gift.open .gbox { animation: gpop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes gpop { 0% { transform: scale(1.18, .86); } 100% { transform: translateY(70px) scale(.62); opacity: .0; } }
+.grew { position: absolute; left: 0; right: 0; top: 50%; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translateY(-50%) scale(.3); opacity: 0; pointer-events: none; }
+#gift.open .grew { animation: grew .6s cubic-bezier(.2, 1.5, .4, 1) .12s both; }
+@keyframes grew { 0% { transform: translateY(-50%) scale(.3); opacity: 0; } 100% { transform: translateY(-50%) scale(1); opacity: 1; } }
+.grew .gcash { display: flex; align-items: center; gap: 10px; font-family: 'Lilita One', Impact, sans-serif; font-size: 58px; color: var(--cash); text-shadow: 0 4px 0 #a86b00, 0 10px 24px rgba(0, 0, 0, .55); font-variant-numeric: tabular-nums; }
+.grew .gcash svg { width: 54px; height: 54px; }
+.grew .glucky { padding: 4px 12px; border-radius: 12px; background: linear-gradient(#ff7d2c, #ff3d14); box-shadow: 0 3px 0 #a8230a; font-family: 'Lilita One', Impact, sans-serif; font-size: 20px; letter-spacing: .6px; animation: newpulse 1s ease-in-out infinite; }
+.grew .gbig { width: 96px; height: 96px; border-radius: 28px; display: grid; place-items: center; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), 0 12px 30px rgba(0, 0, 0, .45); }
+.grew .gbig svg { width: 62px; height: 62px; fill: #fff; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .3)); }
+.grew b { margin-top: 8px; font-family: 'Lilita One', Impact, sans-serif; font-weight: 400; font-size: 28px; text-shadow: 0 3px 0 rgba(0, 0, 0, .35); }
+.grew small { font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, .78); }
+.gconf { position: absolute; left: 50%; top: 46%; width: 0; height: 0; }
+.gconf i { position: absolute; left: -5px; top: -3px; width: 10px; height: 6px; border-radius: 2px; background: var(--c); opacity: 0; animation: gconf 1.5s cubic-bezier(.15, .7, .4, 1) var(--d) forwards; }
+@keyframes gconf { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 45% { opacity: 1; transform: translate(calc(var(--x) * .75), var(--y)) rotate(calc(var(--r) * .5)); }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 170px)) rotate(var(--r)); } }
+.gok { width: min(260px, 80%); margin-top: 6px; opacity: 0; transform: translateY(16px); pointer-events: none; transition: opacity .3s, transform .4s cubic-bezier(.2, 1.4, .4, 1); }
+#gift.done .gok { opacity: 1; transform: none; pointer-events: auto; }
+@media (max-height: 520px) {
+  .gtitle { font-size: 30px; } .gstage { transform: scale(.72); margin: -42px 0; } .gok { margin-top: 0; }
+}
+
 /* settings */
 #settings .awrap { width: min(440px, 100%); }
 .slist { gap: 9px; }
@@ -465,7 +514,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 <div id="garage" class="screen hidden">
   <div class="topbar">
-    <div class="tleft"><div class="logo">RAMP<span>WRECK</span></div><div class="best">Best jump <b id="gBest">0 m</b></div><button class="arenab" id="bArena" aria-label="Choose the arena"></button></div>
+    <div class="tleft"><div class="logo">RAMP<span>WRECK</span></div><div class="best">Best jump <b id="gBest">0 m</b></div><button class="arenab" id="bArena" aria-label="Choose the arena"></button><button class="giftb hidden" id="bGift" aria-label="Free gift"></button></div>
     <div class="tright">
       <div class="cash"><span id="icoCoin"></span><b id="gCash">$0</b></div>
       <div class="tbtns">
@@ -541,6 +590,38 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   <div class="awrap">
     <div class="ahead"><b>SETTINGS</b><button class="icon" id="bSetX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
     <div id="setList" class="alist slist"></div>
+  </div>
+</div>
+
+<div id="gift" class="hidden">
+  <div class="gwrap">
+    <div class="gtitle" id="gTitle">FREE GIFT!</div>
+    <div class="gstage">
+      <div class="grays"></div>
+      <div class="gconf" id="gConf"></div>
+      <div class="gbox" id="gBox">
+        <svg class="gbody" viewBox="0 0 140 110" aria-hidden="true">
+          <defs>
+            <linearGradient id="gbG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5d7e"/><stop offset="1" stop-color="#c41a4b"/></linearGradient>
+            <linearGradient id="grG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f6b21c"/><stop offset=".5" stop-color="#fff0a0"/><stop offset="1" stop-color="#eaa10f"/></linearGradient>
+          </defs>
+          <rect x="10" y="6" width="120" height="100" rx="9" fill="url(#gbG)"/>
+          <rect x="10" y="6" width="120" height="16" fill="#0003"/>
+          <rect x="58" y="6" width="24" height="100" fill="url(#grG)"/>
+          <path d="M22 40h8M22 52h5M108 70h8M111 82h5" stroke="#fff6" stroke-width="4" stroke-linecap="round"/>
+          <rect x="10" y="6" width="120" height="100" rx="9" fill="none" stroke="#6e0c28" stroke-width="3.5"/>
+        </svg>
+        <svg class="glid" viewBox="0 0 160 72" aria-hidden="true">
+          <path d="M80 36C62 4 26 4 33 26c4 12 27 12 47 10zM80 36c18-32 54-32 47-10-4 12-27 12-47 10z" fill="url(#grG)" stroke="#9a5c00" stroke-width="3"/>
+          <rect x="6" y="34" width="148" height="32" rx="8" fill="url(#gbG)" stroke="#6e0c28" stroke-width="3.5"/>
+          <rect x="67" y="35.8" width="26" height="28.4" fill="url(#grG)"/>
+          <path d="M14 44h40" stroke="#fff7" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="80" cy="36" r="9" fill="#ffd54a" stroke="#9a5c00" stroke-width="3"/>
+        </svg>
+      </div>
+      <div class="grew" id="gRew"></div>
+    </div>
+    <button class="drive gok" id="bGiftOk">COLLECT</button>
   </div>
 </div>
 

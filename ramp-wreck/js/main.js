@@ -1,7 +1,7 @@
 // Ramp Wreck: start-up, game states, camera, physics stepping, scoring and saving.
 import * as THREE from '../vendor/three.min.js';
 import RAPIER from '../vendor/rapier.mjs';
-import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, freshSave, GFX, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen, arenaTime } from './data.js';
+import { GRAVITY, UPS, CARS, upCost, carById, carSpec, paintById, PAY, loadSave, writeSave, freshSave, GFX, rollGift, GIFT_EVERY, missionInfo, nextMission, boostById, boostCost, ROCKET, LUCKY, ARENAS, arenaById, arenaOpen, arenaTime } from './data.js';
 import { setAniso } from './textures.js';
 import * as SND from './audio.js';
 import { createWorld, PIT, PIT_TOP } from './world.js';
@@ -65,6 +65,21 @@ const H = {
     else if (k === 'gfx' && GFX.includes(v)) { S.gfx = v; applyGfx(); }
     else return;
     SND.play.click(); writeSave(S); ui.render(S);
+  },
+  // the free gift: what's inside is settled and saved as it opens; the box comes back in a few hours
+  openGift() {
+    if (busy || state !== 'garage' || S.runs < 1 || Date.now() < S.giftAt) return null;
+    const g = rollGift(S.best, S.armed);
+    if (g.boost) S.armed.push(g.boost); else S.cash += g.cash;
+    S.giftAt = Date.now() + GIFT_EVERY; writeSave(S);
+    SND.play.swoosh();
+    return g;
+  },
+  giftPop() { SND.play.gift(); SND.play.coin(); buzzT = 0; buzz([30, 30, 60]); },
+  giftDone(g) {
+    if (state !== 'garage') return;
+    if (g && g.boost) showGarageCar(previewId || S.car);
+    SND.play.coin(); ui.render(S); ui.flashCash();
   },
   // start again from nothing: the settings stay, everything else goes, and the game reloads
   reset() {

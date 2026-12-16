@@ -38,6 +38,8 @@ Progress is saved in the browser's localStorage.
 
 Arenas: the game starts in Desert Canyon. Frosty Peaks opens when the best jump reaches 120 m and Neon City at 250 m; the results card says so and a NEW badge appears on the arena button in the garage. Tap that button (it shows the arena's name) to switch. Each arena remembers its own time of day (the sun/moon button); Neon City starts at night.
 
+Free gift: after the first run a gift button appears under the arena button. Every 4 hours it opens a box with cash (more as the best jump grows, sometimes ×1.5 to ×3) or a free boost for the next run; between gifts it shows a countdown.
+
 Settings (the gear button in the garage): sound, music, vibration (on phones that support it), camera shake, graphics (Auto steps the glow and resolution down by itself when frames run slow, Fast starts low for older phones, Best keeps everything on) and Start over, which erases progress but keeps the settings.
 
 Testing switches in the address: `?nobloom` turns the glow off, `?bloom` keeps it on even when the device is slow.
