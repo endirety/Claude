@@ -184,10 +184,12 @@ export function buildCity(grp, { envScene, arenaTex, poles = [] }) {
   const zs = [];
   for (let z = Z0; z < Z1 - 30;) { const L = 62 + r() * 48; zs.push([z, Math.min(Z1, z + L)]); z += L + 16 + r() * 6; }
   const ROWS = [[22, 32, 14, 58, 0.12], [28, 40, 26, 100, 0.25], [32, 44, 36, 140, 0.3], [36, 50, 50, 190, 0.35]];
+  const rowX = { [-1]: [], [1]: [] }; // each row's inner and outer edge (distance from the middle), for the traffic
   for (const side of [-1, 1]) {
     let xa = XIN;
     ROWS.forEach(([d0, d1, h0, h1, tall], row) => {
       const depth = d0 + r() * (d1 - d0);
+      rowX[side].push([xa, xa + depth]);
       for (const [za, zb] of zs) {
         const n = r() < 0.35 ? 1 : r() < 0.6 ? 2 : 3, seg = (zb - za) / n;
         let z = za;
@@ -368,7 +370,9 @@ export function buildCity(grp, { envScene, arenaTex, poles = [] }) {
   {
     const P = [], N = [], U = [];
     const prof = [[0.31, 0], [0.31, 0.075], [0.18, 0.33], [0.075, 0.81], [-0.075, 0.81], [-0.18, 0.33], [-0.31, 0.075], [-0.31, 0]];
-    const tri = (a, b, c, n, ua, ub, uc) => { P.push(...a, ...b, ...c); N.push(...n, ...n, ...n); U.push(...ua, ...ub, ...uc); };
+    let across = false; // a run across the boulevard is built along z and turned a quarter round
+    const T = v => across ? [v[2], v[1], -v[0]] : v;
+    const tri = (a, b, c, n, ua, ub, uc) => { P.push(...T(a), ...T(b), ...T(c)); const m = T(n); N.push(...m, ...m, ...m); U.push(...ua, ...ub, ...uc); };
     const run = (xc, z0, z1) => {
       for (let k = 0; k < prof.length - 1; k++) {
         const [px, py] = prof[k], [qx, qy] = prof[k + 1], dx = qx - px, dy = qy - py, l = Math.hypot(dx, dy), n = [dy / l, -dx / l, 0];
@@ -383,6 +387,9 @@ export function buildCity(grp, { envScene, arenaTex, poles = [] }) {
     };
     run(24, -12, 1000);
     for (const [z0, z1] of [[-12, 12], [82, 140], [203, 320], [375, 1000]]) run(-24, z0, z1);
+    // the side streets are closed where they meet the boulevard, and the boulevard itself past the end of the course
+    for (let i = 0; i + 1 < zs.length; i++) for (const s of [-1, 1]) run(s * (XIN + 1.8), zs[i][1] + 0.5, zs[i + 1][0] - 0.5);
+    across = true; run(-(zs[zs.length - 1][1] + 2), -41, 41); across = false;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: arenaTex('barrier', TX.barrier), roughness: 0.7 }));
@@ -437,6 +444,8 @@ export function buildCity(grp, { envScene, arenaTex, poles = [] }) {
 
   let t = 0, hdr = true;
   return {
+    // where the streets are: the blocks along the boulevard (the side streets are the gaps) and the rows of blocks
+    layout: { zs, rowX },
     // the time of day: how many windows burn, how bright the neon is, the lamps, the billboards and the reflections
     setTime(T) {
       uWin.value = T.win; uDark.value = T.dark; neonMat.color.setScalar(T.neon); lineMat.color.setScalar(T.neon * 0.9);
